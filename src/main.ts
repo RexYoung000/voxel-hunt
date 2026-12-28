@@ -473,7 +473,7 @@ function goTitle() {
   document.body.classList.remove('cinema', 'pointer-locked', 'boss-intro', 'boss-active');
   input.active = false; input.reset(); input.exitLock();
   enterTitle();
-  audio.uiBack();
+  audio.ui();
 }
 
 function startFromTitle() {
@@ -494,7 +494,7 @@ function pauseGame() {
   document.body.classList.remove('pointer-locked');
   ui.setCursorHint(false); ui.setCharge(false, 0);
   ui.showPause(true); ui.showGuide(false);
-  audio.setScene('paused'); audio.uiBack();
+  audio.setScene('paused'); audio.ui();
   updateTouchVisibility();
 }
 
@@ -533,17 +533,16 @@ function openGuide(context: 'title' | 'paused') {
   if (context === 'title' && mode !== 'title') return;
   if (context === 'paused' && mode !== 'paused') return;
   guideContext = context;
-  void audio.init();
   if (context === 'title') ui.showTitle(false);
   if (context === 'paused') { ui.showPause(false); ui.setHudVisible(false); }
-  ui.showGuide(true); audio.guideOpen();
+  ui.showGuide(true); audio.ui();
 }
 function closeGuide() {
   if (!guideContext) return;
   ui.showGuide(false);
   if (guideContext === 'title') ui.showTitle(true);
   else if (guideContext === 'paused') { ui.showPause(true); if (mode === 'paused') ui.setHudVisible(false); }
-  guideContext = null; audio.guideClose();
+  guideContext = null; audio.ui();
 }
 
 async function toggleSound() {
@@ -551,7 +550,7 @@ async function toggleSound() {
   await audio.init();
   audio.setVolumes(settings.music, settings.sfx); audio.setMuted(settings.muted);
   ui.syncSettings(settings); ui.setSoundState(settings.muted);
-  persistSettings(); audio.uiToggle();
+  persistSettings(); audio.ui();
 }
 
 function finishVictory() {
@@ -590,12 +589,12 @@ function finishDefeat() {
 }
 
 function toggleLockOn() {
-  if (lockOn) { lockOn = false; ui.setLockVisible(false); ui.setHuntMarker(false); audio.lockOff(); return; }
+  if (lockOn) { lockOn = false; ui.setLockVisible(false); ui.setHuntMarker(false); audio.ui(); return; }
   if (boss.engaged && boss.state !== 'dead' && player.state !== 'dead') {
-    lockOn = true; cam.lockManual = 0; audio.lockOn();
+    lockOn = true; cam.lockManual = 0; audio.ui();
     ui.toast('已锁定 · 烬角兽', '镜头将自动跟随，按 Tab 解除', 'gold', 2000);
   } else {
-    audio.lockDenied();
+    audio.ui();
     if (!boss.engaged && boss.state === 'dormant') ui.toast('附近没有可锁定的目标', '接近盘踞王庭的魔物后再试', 'gold', 2000);
   }
 }
@@ -876,9 +875,9 @@ function updateTouchVisibility() {
 // callbacks -----------------------------------------------------------------
 const playerCallbacks: PlayerCallbacks = {
   onAttack: (info) => handlePlayerAttack(info),
-  onFootstep: (surface, sprint) => {
-    audio.step(surface, sprint);
-    if (surface === 'water') {
+  onFootstep: (water, sprint) => {
+    audio.step(water, sprint);
+    if (water) {
       effects.burst(new THREE.Vector3(player.pos.x, player.pos.y + 0.15, player.pos.z), { count: 4, colors: ['#8ad8d8', '#c3f4ea'], speed: [0.7, 2.2], up: 1.6, size: [0.05, 0.14], life: [0.25, 0.5], gravity: 7, spread: 0.4 });
     } else if (sprint) {
       effects.dust(new THREE.Vector3(player.pos.x, player.pos.y, player.pos.z), 2, 0.75, '#c1ad8b');
@@ -958,26 +957,6 @@ const bossCallbacks: BossCallbacks = {
 // ============================================================================
 // Per-frame handlers
 // ============================================================================
-/** Feeds the audio engine proximity to the campfire, the creek and the molten arena. */
-function updateAudioEnvironment() {
-  const px = player.pos.x, pz = player.pos.z;
-  let fire = 0;
-  const cf = world.campfire?.pos;
-  if (cf) fire = clamp01(1 - Math.max(0, Math.hypot(px - cf.x, pz - cf.z) - 2.5) / 14);
-  let water = world.isWaterAt(px, pz) ? 1 : 0;
-  if (water < 0.99) {
-    for (let i = 0; i < 8; i++) {
-      const a = i * Math.PI / 4 + 0.3;
-      for (const r of [3, 6, 9, 12]) {
-        if (world.isWaterAt(px + Math.cos(a) * r, pz + Math.sin(a) * r)) water = Math.max(water, clamp01(1.15 - r / 14));
-      }
-    }
-  }
-  const arenaDist = Math.hypot(px - world.arena.x, pz - world.arena.z);
-  const heat = clamp01(world.arenaHeat) * clamp01(1.25 - arenaDist / 36);
-  audio.setEnvironment(fire, water, heat);
-}
-
 function stepTitle(dt: number) {
   modeTime += dt;
   updateTitleCamera(dt);
@@ -986,7 +965,6 @@ function stepTitle(dt: number) {
   effects.update(dt, globalTime, camera, player.pos);
   effects.updateAmbient(dt, globalTime, world, player.pos, true);
   world.update(dt, globalTime, player.pos, camera.position);
-  updateAudioEnvironment();
   audio.update(globalTime);
   if (input.wasPressed('Enter') || input.wasPressed('NumpadEnter')) { if (!guideContext) startFromTitle(); }
 }
@@ -1007,7 +985,6 @@ function stepCinematic(dt: number) {
   renderer.getDrawingBufferSize(_size);
   effects.resize(_size.y, camera.fov);
   world.update(dt, globalTime, player.pos, camera.position);
-  updateAudioEnvironment();
   audio.update(globalTime);
   if (!introBannerShown && modeTime > 0.42) {
     introBannerShown = true;
@@ -1059,7 +1036,6 @@ function stepActive(dt: number, realDt: number) {
   effects.update(dt, globalTime, camera, player.pos);
   effects.updateAmbient(dt, globalTime, world, player.pos, inPlay && bossAlive);
   world.update(dt, globalTime, player.pos, camera.position);
-  updateAudioEnvironment();
   audio.update(globalTime);
 
   if (inPlay) {
@@ -1142,7 +1118,7 @@ function bindUi() {
       const q = btn.dataset.quality;
       if (q !== 'auto' && q !== 'high' && q !== 'performance') return;
       settings.quality = q; autoDowngraded = false;
-      applyQuality(); persistSettings(); ui.syncSettings(settings); audio.uiToggle();
+      applyQuality(); persistSettings(); ui.syncSettings(settings); audio.ui();
       ui.toast('画质已更新', q === 'high' ? '电影画质 · 泛光与高分辨率阴影' : q === 'performance' ? '流畅优先 · 降低渲染分辨率' : '自动 · 帧率不足时自动优化', 'gold', 2200);
     });
   }
@@ -1349,7 +1325,7 @@ function exposeDebug() {
     freeze(on = true) { debugFrozen = on; return debugFrozen; },
     toggleLock() { if (mode === 'playing') toggleLockOn(); },
     hidePickups(hide = true) { for (const p of world.pickups) p.group.visible = !hide; },
-    _dbg() { return { scene, camera, renderer, composer, bloomPass, boss, player, effects, world, audio }; },
+    _dbg() { return { scene, camera, renderer, composer, bloomPass, boss, player, effects, world }; },
     audioState() { return { ready: audio.ready, scene: audio.getScene(), muted: settings.muted, music: settings.music, sfx: settings.sfx }; },
     inspect(yaw = cam.yaw, dist = 4.4, pitch = 0.1, facingOffset = 0) {
       if (mode !== 'playing') return false;

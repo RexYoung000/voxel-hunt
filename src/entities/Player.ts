@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { clamp, clamp01, damp, dampAngle, easeInOutQuad, lerp, RNG, sampleTrack, smoothstep, TAU } from '../core/Utils';
 import type { World } from '../world/World';
 import type { Effects } from '../effects/Effects';
-import type { AudioEngine, FootstepSurface } from '../core/Audio';
+import type { AudioEngine } from '../core/Audio';
 import { WeaponTrail } from '../effects/WeaponTrail';
 
 export type PlayerState = 'idle' | 'run' | 'sprint' | 'attack' | 'charge' | 'heavy' | 'roll' | 'heal' | 'dead' | 'victory';
@@ -16,7 +16,7 @@ export interface PlayerAttackInfo {
 
 export interface PlayerCallbacks {
   onAttack(info: PlayerAttackInfo): void;
-  onFootstep(surface: FootstepSurface, sprint: boolean): void;
+  onFootstep(water: boolean, sprint: boolean): void;
   onDamaged(amount: number, fatal: boolean): void;
   onHeal(amount: number): void;
   onNotice(text: string): void;
@@ -762,7 +762,6 @@ export class Player {
     for (const c of this.capeSegs) c.visible = true;
     for (const t of this.scarfTails) t.visible = true;
     this.root.visible = true;
-    this.audio.setChargeLevel(-1);
     this.updateContactShadow(0);
   }
 
@@ -807,20 +806,6 @@ export class Player {
   get rollInvulnerable() { return this.state === 'roll' && this.stateTime < 0.36; }
 
   private notice(text: string) { this.callbacks.onNotice(text); }
-
-  /** Which material the hunter is standing on (drives footsteps, rolls and landings). */
-  private currentSurface(): FootstepSurface {
-    const w = this.world;
-    if (w.isWaterAt(this.pos.x, this.pos.z)) return 'water';
-    if (w.isOnBridge(this.pos.x, this.pos.z)) return 'wood';
-    switch (w.surfaceAt(this.pos.x, this.pos.z)) {
-      case 'grass': case 'autumn': case 'moss': return 'grass';
-      case 'gravel': return 'gravel';
-      case 'sand': case 'snow': return 'snow';
-      case 'path': case 'dirt': case 'mud': case 'riverbed': return 'earth';
-      default: return 'stone';
-    }
-  }
 
   private aimAttack(env: PlayerEnv, mx: number, mz: number) {
     if (env.lockOn) return env.aimYaw;
@@ -877,7 +862,7 @@ export class Player {
     this.rollDustTimer = 0.02;
     this.weaponOut = false; this.combatGrace = 0;
     this.invulnerable = 0.36;
-    this.audio.roll(this.currentSurface(), 0.48);
+    this.audio.swish(false, false);
     this.effects.dust(new THREE.Vector3(this.pos.x, this.pos.y, this.pos.z), 6, 1.0, '#c9b794');
     this.effects.dustRing(new THREE.Vector3(this.pos.x, this.pos.y, this.pos.z), 0.85, 9, '#ccb997');
     return true;
@@ -885,7 +870,6 @@ export class Player {
   private startHeal() {
     this.state = 'heal'; this.stateTime = 0; this.healApplied = false;
     this.potions = Math.max(0, this.potions - 1);
-    this.audio.healDraw();
   }
 
   update(dt: number, time: number, env: PlayerEnv) {
@@ -1017,7 +1001,6 @@ export class Player {
         // landing beat: a compact puff + soft ring tells the eye the displacement has finished
         this.effects.dust(new THREE.Vector3(this.pos.x, this.pos.y, this.pos.z), 5, 0.95, '#cbb996');
         this.effects.dustRing(new THREE.Vector3(this.pos.x, this.pos.y, this.pos.z), 0.9, 8, '#c7b592');
-        this.audio.rollLand(this.currentSurface());
         this.state = 'idle'; this.stateTime = 0; this.rollG.rotation.x = 0; this.rollG.position.y = 1.12;
       }
     } else if (this.state === 'heal') {
@@ -1118,7 +1101,7 @@ export class Player {
       const stride = this.state === 'sprint' ? 2.65 : 2.15;
       if (this.stepAcc > stride) {
         this.stepAcc -= stride;
-        this.callbacks.onFootstep(this.currentSurface(), this.state === 'sprint');
+        this.callbacks.onFootstep(this.world.isWaterAt(this.pos.x, this.pos.z), this.state === 'sprint');
       }
       this.runPhase += dt * (this.state === 'sprint' ? 16.6 : 11.4);
       this.lastSpeed = speedNow;
@@ -1129,7 +1112,6 @@ export class Player {
 
     this.root.position.copy(this.pos);
     this.root.rotation.y = this.facingYaw;
-    this.audio.setChargeLevel(this.state === 'charge' ? this.heavyPower : -1);
 
     this.updateRig(dt, time, moving && active, speedNow);
   }
