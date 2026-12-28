@@ -210,3 +210,13 @@
 - 离线测量是单事件/单组片段，不是整首音乐 + 环境 + 多个音效叠播时的实时总线响度；完整混音的峰值由 master 软上限保护，未做长时间响度统计（LUFS）。
 - 未做 >30 分钟的节点/内存泄漏曲线；只验证了多轮切换、暂停恢复、批量叠加与完整战斗流程无报错、无持续残留。
 - 首次在标题通过「操作指南」初始化音频后，标题环境声会开始播放并持续到开始游戏；这是为了让首次点击就有听觉反馈，属于行为变化。
+
+### 第四轮线上验收（GitHub Pages）
+
+- 新构建已推送至 `gh-pages`（commit `86ac015`，源码 `main` commit `6399329`），Pages 状态 `built`；公网首页指向 `assets/index-CdnKZTuO.js`，与本地 `dist/` 一致。
+- 1440×900、DPR 1 在公网地址 https://rexyoung000.github.io/voxel-hunt/ 实测：
+  - 标题、JS（786.86 KB 原始 / 215.29 KB gzip）、CSS、Cinzel 与 Oxanium 字体四个资源全部成功；两项字体检测均为 true；`audio.ready=false, scene=title`（等待用户手势）。
+  - 以「操作指南」作为首次点击：`ready=true, scene=title`——AudioContext 在真实点击手势内初始化成功；关闭指南后点击开始狩猎，进入游戏后 `scene=explore`，营地 120 FPS、`quality=high`、页面错误 0。
+  - 真实 W+Space 翻滚并继续移动，角色回到 idle、无错误；随后传送王庭，Boss 登场、锁定、三连击 + 1 s 蓄力重斩，Boss 处于 attack 循环，`scene=battle`，命中 3 次 / 伤害 129 / 最高 75、Boss 1400→1271；**117 FPS、`quality=high`**，无页面或 console 错误。
+  - 在公网引擎上直接调用 15 个新增/重写音效（UI 切换、指南、锁定、水/木脚步、石地翻滚、木桥落地、尾扫、余烬圈、Boss 脚步、吐息、破角、蓄力床、胜利、失败）：15/15 成功、0 失败；等待 2.5 s 后 AudioContext 仍 ready，`scene=battle`，无错误。
+  - 公网验收截图（Boss 战）保存在 `shots/online-audio-boss.png`（不进仓库）；文档关键截图仍沿用第三轮构建的本地 1440×900 画面，本轮视觉与第三轮一致。
