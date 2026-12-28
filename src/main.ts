@@ -57,6 +57,7 @@ let mode: Mode = 'loading';
 let modeTime = 0;
 let globalTime = 0;
 let lastRaw = performance.now();
+let debugFrozen = false;
 let frames = 0;
 let fpsTimer = 0;
 let fpsNow = 60;
@@ -1073,6 +1074,7 @@ function frame(now: number) {
   frames++; fpsTimer += rawDt;
   if (fpsTimer >= 0.5) { fpsNow = frames / fpsTimer; fpsSmoothed = fpsSmoothed * 0.55 + fpsNow * 0.45; frames = 0; fpsTimer = 0; }
   if (!worldReady) return;
+  if (debugFrozen) { input.endFrame(); renderFrame(); return; }
   if (mode === 'paused') { input.endFrame(); return; }
   if (mode === 'transition') { input.endFrame(); renderFrame(); return; }
   globalTime += rawDt;
@@ -1320,6 +1322,7 @@ function exposeDebug() {
       return player.applyDamage(n, player.pos.x + 1, player.pos.z, 0);
     },
     setGod(on: boolean) { godMode = on; },
+    freeze(on = true) { debugFrozen = on; return debugFrozen; },
     toggleLock() { if (mode === 'playing') toggleLockOn(); },
     hidePickups(hide = true) { for (const p of world.pickups) p.group.visible = !hide; },
     _dbg() { return { scene, camera, renderer, composer, bloomPass, boss, player, effects, world }; },

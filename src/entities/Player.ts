@@ -58,39 +58,49 @@ type HunterMats = {
 };
 
 const BASE: Pose = {
-  ty: 0, tp: 0, tr: 0, arx: -0.45, arz: 0.12, alx: 0.06, alz: -0.08,
-  wx: -1.12, wz: 0.12, ll: 0, lr: 0, llz: 0, lrz: 0, hx: 0.02, hy: 0, by: 0,
+  ty: 0, tp: 0, tr: 0, arx: -0.3, arz: 0.14, alx: 0.06, alz: -0.08,
+  wx: 0.5, wz: 0.06, ll: 0, lr: 0, llz: 0, lrz: 0, hx: 0.02, hy: 0, by: 0,
 };
 const K = (t: number, p: Partial<Pose> = {}): PoseKey => ({ t, ...BASE, ...p });
+/**
+ * Pose helper for sword attacks. `tilt` is the blade's total forward tilt from
+ * vertical (positive tips toward +Z/front), so wx = tilt - arx is the wrist flex
+ * needed to keep the blade aligned with the forearm swing.
+ */
+const SW = (t: number, tilt: number, side: number, p: Partial<Pose> = {}): PoseKey => {
+  const arx = p.arx ?? BASE.arx;
+  const arz = p.arz ?? BASE.arz;
+  return K(t, { ...p, arx, arz, wx: tilt - arx, wz: side });
+};
 
 const LIGHT_TRACKS: { duration: number; hitTime: number; lunge: number; keys: PoseKey[] }[] = [
   {
     duration: 0.42, hitTime: 0.175, lunge: 0.85,
     keys: [
       K(0),
-      K(0.28, { ty: 0.95, tp: -0.06, tr: -0.04, arx: -1.5, arz: 0.86, wx: -0.55, wz: -0.18, alx: 0.55, alz: -0.25, ll: -0.26, lr: 0.24, by: -0.06, hy: -0.3 }),
-      K(0.53, { ty: -0.92, tp: 0.1, tr: 0.06, arx: -1.45, arz: -0.38, wx: 0.18, wz: 0.12, alx: -0.32, alz: -0.4, ll: -0.2, lr: 0.34, by: -0.08, hy: -0.15 }),
-      K(0.76, { ty: -0.45, tp: 0.04, arx: -1.2, arz: -0.1, wx: -0.25, wz: 0.1, ll: -0.1, lr: 0.15, by: -0.03 }),
+      SW(0.26, 0.32, -0.28, { ty: 0.9, tp: -0.05, tr: -0.04, arx: -1.25, arz: 0.62, alx: 0.5, alz: -0.25, ll: -0.25, lr: 0.24, by: -0.06, hy: -0.28 }),
+      SW(0.52, 0.58, 0.4, { ty: -0.9, tp: 0.1, tr: 0.06, arx: -1.4, arz: -0.3, alx: -0.35, alz: -0.42, ll: -0.18, lr: 0.32, by: -0.08, hy: -0.12 }),
+      SW(0.76, 0.42, 0.28, { ty: -0.42, tp: 0.04, arx: -1.08, arz: -0.1, ll: -0.08, lr: 0.14, by: -0.03 }),
       K(1),
     ],
   },
   {
     duration: 0.4, hitTime: 0.16, lunge: 0.72,
     keys: [
-      K(0, { ty: -0.3, tp: 0.03, arx: -1.2, arz: -0.1, wx: -0.4, wz: 0.1 }),
-      K(0.27, { ty: -1.0, tp: 0.05, arx: -1.45, arz: -0.52, wx: -0.1, wz: -0.15, alx: 0.25, alz: 0.12, ll: 0.2, lr: -0.2, hy: 0.3, by: -0.04 }),
-      K(0.52, { ty: 1.0, tp: -0.06, arx: -1.4, arz: 0.86, wx: 0.15, wz: 0.12, alx: -0.42, alz: -0.3, ll: 0.14, lr: 0.26, hy: 0.15, by: -0.07 }),
-      K(0.76, { ty: 0.42, tp: 0.03, arx: -1.15, arz: 0.22, wx: -0.3, wz: 0.1, ll: 0.08, lr: 0.1, by: -0.03 }),
+      SW(0, 0.42, 0.25, { ty: -0.25, tp: 0.03, arx: -1.05, arz: -0.08 }),
+      SW(0.27, 0.3, 0.3, { ty: -0.95, tp: 0.05, arx: -1.25, arz: -0.5, alx: 0.22, alz: -0.28, ll: 0.2, lr: -0.2, hy: 0.28, by: -0.04 }),
+      SW(0.52, 0.55, -0.28, { ty: 1.0, tp: -0.06, arx: -1.4, arz: 0.82, alx: -0.42, alz: -0.3, ll: 0.14, lr: 0.26, hy: 0.12, by: -0.07 }),
+      SW(0.76, 0.4, -0.15, { ty: 0.42, tp: 0.03, arx: -1.05, arz: 0.22, ll: 0.08, lr: 0.1, by: -0.03 }),
       K(1),
     ],
   },
   {
     duration: 0.58, hitTime: 0.265, lunge: 1.15,
     keys: [
-      K(0, { ty: 0.2, tp: 0.02, arx: -1.1, arz: 0.2, wx: -0.35 }),
-      K(0.33, { ty: 0.62, tp: -0.32, arx: -2.66, arz: 0.42, wx: 0.45, wz: 0.12, alx: -0.9, alz: -0.35, ll: -0.24, lr: 0.3, by: 0.28, hx: -0.2 }),
-      K(0.54, { ty: -0.35, tp: 0.35, arx: -0.72, arz: -0.2, wx: 0.78, wz: 0.04, alx: 0.22, alz: -0.2, ll: -0.4, lr: 0.45, by: -0.14, hx: 0.1 }),
-      K(0.78, { ty: -0.15, tp: 0.1, arx: -0.8, arz: -0.05, wx: 0.1, wz: 0.1, ll: -0.18, lr: 0.2, by: -0.04 }),
+      SW(0, 0.42, 0.18, { ty: 0.18, tp: 0.02, arx: -1.05, arz: 0.2 }),
+      SW(0.33, -1.15, -0.08, { ty: 0.48, tp: -0.28, tr: -0.04, arx: -2.45, arz: -0.26, alx: -0.92, alz: 0.22, ll: -0.24, lr: 0.3, by: 0.22, hx: -0.18 }),
+      SW(0.54, 1.85, -0.06, { ty: -0.35, tp: 0.35, tr: 0.04, arx: -1.08, arz: -0.2, alx: 0.18, alz: -0.25, ll: -0.38, lr: 0.44, by: -0.14, hx: 0.1 }),
+      SW(0.78, 1.1, 0.02, { ty: -0.15, tp: 0.1, arx: -0.8, arz: -0.05, ll: -0.16, lr: 0.2, by: -0.04 }),
       K(1),
     ],
   },
@@ -98,13 +108,43 @@ const LIGHT_TRACKS: { duration: number; hitTime: number; lunge: number; keys: Po
 const HEAVY_TRACK: { duration: number; hitTime: number; lunge: number; keys: PoseKey[] } = {
   duration: 0.78, hitTime: 0.31, lunge: 1.4,
   keys: [
-    K(0, { ty: 0.7, tp: -0.14, tr: -0.04, arx: -2.5, arz: 0.47, wx: 0.52, wz: 0.1, alx: -1.1, alz: 0.1, ll: -0.28, lr: 0.3, hx: -0.08, hy: -0.15, by: -0.1 }),
-    K(0.25, { ty: 1.0, tp: -0.27, tr: -0.08, arx: -2.55, arz: 0.58, wx: 0.55, wz: 0.12, alx: -1.3, alz: 0.2, ll: -0.3, lr: 0.32, by: 0.12, hx: -0.12, hy: -0.2 }),
-    K(0.45, { ty: -0.95, tp: 0.33, tr: 0.08, arx: -0.78, arz: -0.34, wx: 0.78, wz: 0.03, alx: 0.3, alz: -0.25, ll: -0.38, lr: 0.45, by: -0.18, hy: 0.1 }),
-    K(0.7, { ty: -0.48, tp: 0.12, arx: -1.0, arz: -0.1, wx: 0.1, wz: 0.1, ll: -0.2, lr: 0.24, by: -0.06 }),
+    SW(0, -0.95, -0.1, { ty: 0.42, tp: -0.1, tr: -0.03, arx: -2.3, arz: -0.26, alx: -1.0, alz: 0.18, ll: -0.26, lr: 0.3, hx: -0.06, hy: -0.1, by: -0.08 }),
+    SW(0.24, -1.25, -0.18, { ty: 0.78, tp: -0.22, tr: -0.06, arx: -2.5, arz: -0.38, alx: -1.3, alz: 0.28, ll: -0.3, lr: 0.32, by: 0.1, hx: -0.1, hy: -0.16 }),
+    SW(0.45, 1.95, 0.0, { ty: -0.9, tp: 0.33, tr: 0.08, arx: -1.12, arz: -0.3, alx: 0.25, alz: -0.25, ll: -0.38, lr: 0.45, by: -0.18, hy: 0.08 }),
+    SW(0.68, 1.45, 0.04, { ty: -0.45, tp: 0.13, arx: -0.9, arz: -0.1, ll: -0.2, lr: 0.24, by: -0.06 }),
     K(1),
   ],
 };
+
+/**
+ * The tucked hunter is not a perfect sphere, so a plain 360° sweep about the hip
+ * drives the hat crown (forward roll) or the back (backward roll) into the floor.
+ * These tables were measured against the mesh bounds over a full tumble: the
+ * correction lifts the pivot just enough for the lowest point to skim the ground.
+ * Index 0 is the rotation angle in radians, index 1 the extra height in metres.
+ */
+const ROLL_LIFT_FORWARD: readonly [number, number][] = [
+  [0, 0.06], [0.2, 0.09], [0.4, 0.15], [0.65, 0.22], [0.9, 0.24], [1.1, 0.28],
+  [1.35, 0.47], [1.5, 0.62], [1.7, 0.74], [1.85, 0.81], [2.0, 0.84], [2.2, 0.87],
+  [2.4, 0.86], [2.6, 0.8], [2.8, 0.67], [3.0, 0.5], [3.2, 0.35], [3.4, 0.12],
+  [3.6, 0.01], [TAU, 0],
+];
+const ROLL_LIFT_BACKWARD: readonly [number, number][] = [
+  [0, 0.04], [0.3, 0.03], [2.8, 0], [2.97, 0.24], [3.2, 0.44], [3.4, 0.59], [3.6, 0.75],
+  [3.8, 0.84], [4.0, 0.87], [4.2, 0.86], [4.4, 0.83], [4.6, 0.78], [4.84, 0.58],
+  [5.0, 0.43], [5.1, 0.31], [5.25, 0.26], [5.5, 0.22], [5.7, 0.16], [5.86, 0.06],
+  [6.0, 0.01], [TAU, 0],
+];
+function sampleRollLift(curve: readonly [number, number][], angle: number): number {
+  for (let i = 1; i < curve.length; i++) {
+    if (angle <= curve[i][0]) {
+      const [a0, v0] = curve[i - 1], [a1, v1] = curve[i];
+      const k = (angle - a0) / Math.max(1e-5, a1 - a0);
+      return clamp01(k) * (v1 - v0) + v0;
+    }
+  }
+  return 0;
+}
 
 const unitBox = new THREE.BoxGeometry(1, 1, 1);
 
@@ -176,6 +216,18 @@ export class Player {
   private chargeFxTimer = 0;
   private chargeRingTimer = 0;
   private dodgeBuffer = 0;
+  private backSword!: THREE.Group;
+  private hatPlume!: THREE.Group;
+  private shadowBlob!: THREE.Mesh;
+  private weaponOut = false;
+  private combatGrace = 0;
+  private rollSpin = TAU;
+  private rollDustTimer = 0;
+  private shadowScale = 1;
+  private shadowOpacity = 0.82;
+  private readonly shadowNormal = new THREE.Vector3(0, 1, 0);
+  private readonly shadowQuat = new THREE.Quaternion();
+  private readonly upAxis = new THREE.Vector3(0, 1, 0);
 
   constructor(scene: THREE.Scene, world: World, effects: Effects, audio: AudioEngine, callbacks: PlayerCallbacks) {
     this.world = world; this.effects = effects; this.audio = audio; this.callbacks = callbacks;
@@ -348,18 +400,18 @@ export class Player {
       this.scarfTails.push(tail);
     }
 
-    this.buildHunterV2(M);
+    this.buildHunterV2(M, scene);
     scene.add(this.root);
     this.trail = new WeaponTrail(scene);
   }
 
   /**
    * V2 character build: an iconic wide-brimmed hunter, layered plate over fur and
-   * oxblood cloth, a buckler and satchel, and a longer rune-etched greatsword.
+   * oxblood cloth, an armored bracer and satchel, and a longer rune-etched greatsword.
    * The V1 pass in the constructor only sets up the rig anchors, then this method
    * replaces every visible mesh with the upgraded model.
    */
-  private buildHunterV2(M: HunterMats) {
+  private buildHunterV2(M: HunterMats, scene: THREE.Scene) {
     for (const g of [this.headG, this.armL, this.armR, this.legL, this.legR, this.weaponG]) {
       for (let i = g.children.length - 1; i >= 0; i--) {
         if (g.children[i] !== this.weaponG) g.remove(g.children[i]);
@@ -486,10 +538,15 @@ export class Player {
     add(this.headG, R.clothDark, 0.075, 0.14, 0.07, 0.375, 0.12, 0.26, 0.08, 0, -0.13);
     // sweeping quill pinned to the left side of the crown
     add(this.headG, R.gold, 0.1, 0.11, 0.11, -0.265, 0.56, -0.06, 0, 0, -0.15);
-    add(this.headG, R.fur, 0.08, 0.34, 0.18, -0.3, 0.69, -0.09, -0.26, 0, -0.28);
-    add(this.headG, R.fur, 0.08, 0.44, 0.19, -0.35, 0.99, -0.23, -0.44, 0, -0.25);
-    add(this.headG, R.clothLight, 0.07, 0.34, 0.15, -0.4, 1.28, -0.43, -0.62, 0, -0.18);
-    add(this.headG, R.gold, 0.05, 0.1, 0.05, -0.42, 1.46, -0.55, -0.62, 0, -0.18);
+    // the long quill is kept in its own group so it can be tucked away while tumbling
+    const plume = new THREE.Group();
+    plume.name = 'hat-plume';
+    this.headG.add(plume);
+    add(plume, R.fur, 0.08, 0.34, 0.18, -0.3, 0.69, -0.09, -0.26, 0, -0.28);
+    add(plume, R.fur, 0.08, 0.44, 0.19, -0.35, 0.99, -0.23, -0.44, 0, -0.25);
+    add(plume, R.clothLight, 0.07, 0.34, 0.15, -0.4, 1.28, -0.43, -0.62, 0, -0.18);
+    add(plume, R.gold, 0.05, 0.1, 0.05, -0.42, 1.46, -0.55, -0.62, 0, -0.18);
+    this.hatPlume = plume;
 
     // ============================ arms ==================================
     for (const [arm, s] of [[this.armL, -1], [this.armR, 1]] as const) {
@@ -507,22 +564,9 @@ export class Player {
     add(this.armR, R.armorDark, 0.36, 0.1, 0.4, 0, -0.77, 0.03);
     add(this.armR, R.armorLight, 0.07, 0.24, 0.28, 0.19, -0.67, 0.07);
     add(this.armR, R.bronze, 0.07, 0.18, 0.07, 0.145, -0.2, 0.16, 0, 0, -0.2);
-    // left forearm: hexagonal buckler strapped at an angle, visible from behind
-    const buckler = new THREE.Group();
-    buckler.position.set(-0.24, -0.43, 0.02);
-    buckler.rotation.set(-0.08, -2.45, 0.08);
-    buckler.scale.setScalar(1.04);
-    this.armL.add(buckler);
-    add(buckler, R.leatherDark, 0.63, 0.63, 0.075, 0, 0, 0);
-    add(buckler, R.wood, 0.54, 0.54, 0.085, 0, 0, 0.01);
-    add(buckler, R.wood, 0.42, 0.42, 0.09, 0, 0, 0.012, 0, 0, Math.PI / 4);
-    add(buckler, R.gold, 0.67, 0.055, 0.095, 0, 0.29, 0.012);
-    add(buckler, R.gold, 0.67, 0.055, 0.095, 0, -0.29, 0.012);
-    add(buckler, R.gold, 0.055, 0.62, 0.095, 0.29, 0, 0.012);
-    add(buckler, R.gold, 0.055, 0.62, 0.095, -0.29, 0, 0.012);
-    add(buckler, R.bronze, 0.22, 0.22, 0.13, 0, 0, 0.075, 0, 0, Math.PI / 4);
-    add(buckler, R.gem, 0.09, 0.09, 0.055, 0, 0, 0.145, 0, 0, Math.PI / 4);
-    for (const [x, y] of [[0.29, 0.29], [-0.29, 0.29], [0.29, -0.29], [-0.29, -0.29]] as const) add(buckler, R.gold, 0.075, 0.075, 0.105, x, y, 0.012, 0, 0, Math.PI / 4);
+    // left forearm keeps a slim armored bracer (the earlier buckler intersected the hip when swinging)
+    add(this.armL, R.gold, 0.34, 0.07, 0.4, 0, -0.51, 0.025);
+    add(this.armL, R.gem, 0.075, 0.075, 0.045, 0.17, -0.67, 0.18);
 
     // ============================ legs ==================================
     for (const [leg, s] of [[this.legL, -1], [this.legR, 1]] as const) {
@@ -657,22 +701,41 @@ export class Player {
       this.scarfTails.push(tail);
     }
 
+    // ===================== stowed greatsword on the back ==================
+    // A second, posed copy rides diagonally across the cape while exploring,
+    // rolling or healing; the hand-held sword only appears when actually swung.
+    const backSword = this.weaponG.clone(true);
+    backSword.name = 'stowed-greatsword';
+    // hilt rests outside the right shoulder and the blade floats beyond the cape in Y/Z,
+    // so neither the guard nor the blade cuts through the pauldron, hat, or cloth
+    backSword.position.set(0.48, 0.9, -0.54);
+    backSword.rotation.set(-0.08, 0, 2.25);
+    backSword.scale.setScalar(0.72);
+    this.torso.add(backSword);
+    this.backSword = backSword;
+    this.weaponG.visible = false;
+    this.weaponOut = false;
+
     // ============================ grounding =============================
     const c = document.createElement('canvas'); c.width = c.height = 64;
     const ctx = c.getContext('2d')!;
     const grad = ctx.createRadialGradient(32, 32, 2, 32, 32, 32);
-    grad.addColorStop(0, 'rgba(0,0,0,0.62)');
-    grad.addColorStop(0.5, 'rgba(0,0,0,0.34)');
+    grad.addColorStop(0, 'rgba(0,0,0,0.82)');
+    grad.addColorStop(0.42, 'rgba(0,0,0,0.5)');
     grad.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = grad; ctx.fillRect(0, 0, 64, 64);
     const blobTex = new THREE.CanvasTexture(c);
-    const blob = new THREE.Mesh(new THREE.PlaneGeometry(1.65, 1.25), new THREE.MeshBasicMaterial({
-      map: blobTex, transparent: true, opacity: 0.74, depthWrite: false, color: 0xffffff, toneMapped: false,
+    const blobGeo = new THREE.PlaneGeometry(1.9, 1.45);
+    blobGeo.rotateX(-Math.PI / 2);
+    const blob = new THREE.Mesh(blobGeo, new THREE.MeshBasicMaterial({
+      map: blobTex, transparent: true, opacity: 0.74, depthWrite: false, color: 0xffffff, toneMapped: false, polygonOffset: true,
+      polygonOffsetFactor: -2, polygonOffsetUnits: -2,
     }));
-    blob.rotation.x = -Math.PI / 2;
-    blob.position.y = 0.035;
+    blob.name = 'hunter-contact-shadow';
     blob.renderOrder = 2;
-    this.root.add(blob);
+    blob.frustumCulled = false;
+    scene.add(blob);
+    this.shadowBlob = blob;
   }
 
   reset(pos: THREE.Vector3, facingYaw: number) {
@@ -692,12 +755,20 @@ export class Player {
     this.trail?.clear();
     this.glowRelease = 0; this.chargeFxTimer = 0; this.chargeRingTimer = 0;
     this.dodgeBuffer = 0;
+    this.weaponOut = false; this.combatGrace = 0; this.rollSpin = TAU; this.rollDustTimer = 0;
+    this.shadowScale = 1; this.shadowOpacity = 0.82;
+    this.weaponG.visible = false; this.backSword.visible = true;
+    this.hatPlume.visible = true;
+    for (const c of this.capeSegs) c.visible = true;
+    for (const t of this.scarfTails) t.visible = true;
     this.root.visible = true;
+    this.updateContactShadow(0);
   }
 
   setVictory() {
     if (this.state === 'dead') return;
     this.state = 'victory'; this.stateTime = 0;
+    this.weaponOut = true; this.combatGrace = 1;
     this.rollG.rotation.set(0, 0, 0); this.rollG.position.y = 1.12;
   }
 
@@ -750,6 +821,7 @@ export class Player {
     this.state = 'attack'; this.stateTime = 0; this.attackHitDone = false; this.comboQueued = false;
     this.attackLungeLeft = this.attackDef.lunge;
     this.facingYaw = this.aimAttack(env, mx, mz);
+    this.weaponOut = true; this.combatGrace = 0.95;
     this.audio.swish(false, false);
   }
   private startHeavy(env: PlayerEnv) {
@@ -758,6 +830,7 @@ export class Player {
     this.state = 'heavy'; this.stateTime = 0; this.attackHitDone = false; this.comboQueued = false;
     this.attackLungeLeft = HEAVY_TRACK.lunge;
     this.facingYaw = this.aimAttack(env, 0, 0);
+    this.weaponOut = true; this.combatGrace = 0.95;
     this.glowRelease = this.heavyPower >= 0.68 ? 1 : 0.35;
     this.audio.swish(true, this.heavyPower >= 0.68);
   }
@@ -766,6 +839,7 @@ export class Player {
     this.chargeTick = 0;
     this.chargeFxTimer = 0; this.chargeRingTimer = 0.08;
     this.facingYaw = this.aimAttack(env, mx, mz);
+    this.weaponOut = true; this.combatGrace = 0.95;
     this.audio.chargeTick(0);
   }
   private tryDodge(env: PlayerEnv, mx: number, mz: number) {
@@ -773,16 +847,24 @@ export class Player {
     if (this.stamina < 22) { this.notice('耐力不足 · 无法闪避'); return false; }
     let dx = mx, dz = mz;
     const mag = Math.hypot(dx, dz);
-    if (mag < 0.15) { dx = -Math.sin(this.facingYaw); dz = -Math.cos(this.facingYaw); }
-    else { dx /= mag; dz /= mag; }
+    if (mag < 0.15) {
+      dx = -Math.sin(this.facingYaw); dz = -Math.cos(this.facingYaw);
+      this.rollSpin = -TAU;
+    } else {
+      dx /= mag; dz /= mag;
+      // align the tumble with the actual dodge direction so side-steps read as deliberate movement
+      this.facingYaw = Math.atan2(dx, dz);
+      this.rollSpin = TAU;
+    }
     this.stamina -= 22; this.regenDelay = 0.85;
     this.state = 'roll'; this.stateTime = 0; this.heavyCharging = false;
     this.rollDir.set(dx, dz);
+    this.rollDustTimer = 0.02;
+    this.weaponOut = false; this.combatGrace = 0;
     this.invulnerable = 0.36;
     this.audio.swish(false, false);
-    this.effects.dust(new THREE.Vector3(this.pos.x, this.pos.y, this.pos.z), 4, 0.9, '#c5b28f');
-    this.effects.spawnShockwave(new THREE.Vector3(this.pos.x, this.pos.y + 0.04, this.pos.z), 2.3, '#d7c7a8', 0.32, 0.25, 0.12);
-    this.effects.dustRing(new THREE.Vector3(this.pos.x, this.pos.y, this.pos.z), 0.8, 8, '#c7b390');
+    this.effects.dust(new THREE.Vector3(this.pos.x, this.pos.y, this.pos.z), 6, 1.0, '#c9b794');
+    this.effects.dustRing(new THREE.Vector3(this.pos.x, this.pos.y, this.pos.z), 0.85, 9, '#ccb997');
     return true;
   }
   private startHeal() {
@@ -794,6 +876,7 @@ export class Player {
     if (dt <= 0) return;
     this.stateTime += dt;
     this.comboTimer = Math.max(0, this.comboTimer - dt);
+    this.combatGrace = Math.max(0, this.combatGrace - dt);
     if (this.comboTimer <= 0 && (this.state === 'idle' || this.state === 'run' || this.state === 'sprint')) this.comboStep = -1;
     this.invulnerable = Math.max(0, this.invulnerable - dt);
     this.hurtInvuln = Math.max(0, this.hurtInvuln - dt);
@@ -915,6 +998,9 @@ export class Player {
       }
     } else if (this.state === 'roll') {
       if (this.stateTime >= 0.48) {
+        // landing beat: a compact puff + soft ring tells the eye the displacement has finished
+        this.effects.dust(new THREE.Vector3(this.pos.x, this.pos.y, this.pos.z), 5, 0.95, '#cbb996');
+        this.effects.dustRing(new THREE.Vector3(this.pos.x, this.pos.y, this.pos.z), 0.9, 8, '#c7b592');
         this.state = 'idle'; this.stateTime = 0; this.rollG.rotation.x = 0; this.rollG.position.y = 1.12;
       }
     } else if (this.state === 'heal') {
@@ -972,8 +1058,14 @@ export class Player {
       allowedMoveDir = false;
     } else if (this.state === 'roll') {
       const prog = clamp01(this.stateTime / 0.48);
-      const sp = 9.4 * Math.pow(1 - prog, 0.55) + 1.0;
+      const sp = 11.4 * Math.pow(1 - prog, 0.6) + 0.6;
       this.pos.x += this.rollDir.x * sp * dt; this.pos.z += this.rollDir.y * sp * dt;
+      speedNow = sp;
+      this.rollDustTimer -= dt;
+      if (this.rollDustTimer <= 0) {
+        this.rollDustTimer = 0.055;
+        this.effects.dust(new THREE.Vector3(this.pos.x - this.rollDir.x * 0.45, this.pos.y, this.pos.z - this.rollDir.y * 0.45), 2, 0.55, '#cbb996');
+      }
       allowedMoveDir = false;
     } else if (this.state === 'heal') {
       if (moving) {
@@ -1037,20 +1129,22 @@ export class Player {
       for (const prop of Object.keys(BASE) as (keyof Pose)[]) pose[prop] = sampleTrack(def.keys, p, prop);
     } else if (st === 'charge') {
       const p = this.heavyPower;
-      pose.ty = 0.66 + 0.14 * p; pose.tp = -0.1 - 0.14 * p; pose.tr = -0.04 + (p > 0.85 ? Math.sin(time * 32) * 0.008 : 0);
-      pose.arx = -2.36 - 0.16 * p; pose.arz = 0.46; pose.wx = 0.43 + 0.18 * p; pose.wz = 0.1;
-      pose.alx = -1.05 - 0.15 * p; pose.alz = 0.12; pose.ll = -0.28; pose.lr = 0.3;
-      pose.by = -0.08 - 0.05 * p; pose.hx = -0.06 - 0.05 * p; pose.hy = -0.14;
+      // hold the blade high and out to the right of the hat — never across the face
+      pose.ty = 0.6 + 0.1 * p; pose.tp = -0.14 - 0.1 * p; pose.tr = -0.04 + (p > 0.85 ? Math.sin(time * 32) * 0.008 : 0);
+      pose.arx = -2.38 - 0.1 * p; pose.arz = -0.3 - 0.06 * p; pose.wx = (-1.02 - 0.14 * p) - pose.arx; pose.wz = -0.1 - 0.03 * p;
+      pose.alx = -1.15 - 0.12 * p; pose.alz = 0.22 + 0.06 * p; pose.ll = -0.28; pose.lr = 0.32;
+      pose.by = -0.08 - 0.05 * p; pose.hx = -0.06 - 0.04 * p; pose.hy = -0.12;
     } else if (st === 'roll') {
-      pose.tp = 0.42; pose.ll = -1.1; pose.lr = 0.8; pose.arx = -1.1; pose.arz = 0.3; pose.alx = -0.8; pose.alz = -0.25;
-      pose.wx = -0.65; pose.wz = 0.05; pose.by = -0.05;
+      // tight tuck: chin to chest, knees pulled in, arms hugging the body so the tumble reads as a compact roll
+      pose.tp = 0.78; pose.hx = 0.32; pose.alx = -1.25; pose.alz = -0.34; pose.arx = -0.85; pose.arz = 0.28;
+      pose.wx = 0.9; pose.wz = 0.08; pose.ll = -1.5; pose.lr = -1.15; pose.llz = -0.08; pose.lrz = 0.08; pose.by = -0.05;
     } else if (st === 'heal') {
       const lift = Math.sin(clamp01(this.stateTime / 0.78) * Math.PI);
       pose.alx = -2.2; pose.alz = -0.58 * lift - 0.05; pose.arx = -0.35; pose.arz = 0.08; pose.wx = -1.18; pose.wz = 0.1;
       pose.hx = -0.22 * lift; pose.tp = -0.05 * lift; pose.by = 0.01;
     } else if (st === 'victory') {
-      pose.arx = -2.95; pose.arz = 0.12; pose.wx = 0.15; pose.wz = 0;
-      pose.alx = -2.68; pose.alz = -0.32; pose.ty = -0.12; pose.tp = -0.08; pose.hx = -0.22; pose.ll = -0.12; pose.lr = 0.12;
+      pose.arx = -2.85; pose.arz = -0.16; pose.wx = (-0.32 - pose.arx); pose.wz = -0.06;
+      pose.alx = -2.3; pose.alz = 0.24; pose.ty = -0.12; pose.tp = -0.08; pose.hx = -0.22; pose.ll = -0.12; pose.lr = 0.12;
     } else if (st === 'dead') {
       pose.tp = 0.06; pose.ll = 0.25; pose.lr = -0.3; pose.alx = -1.0; pose.alz = -0.6; pose.arx = -0.9; pose.arz = 0.45;
       pose.wx = -0.5; pose.wz = 0.4; pose.by = 0.0;
@@ -1061,7 +1155,7 @@ export class Player {
       pose.ll = s * amp; pose.lr = -s * amp;
       pose.llz = st === 'idle' ? -0.03 : -0.015; pose.lrz = st === 'idle' ? 0.03 : 0.015;
       pose.alx = 0.06 - s * amp * 0.52; pose.alz = -0.08 - amp * 0.05;
-      pose.arx = -0.45 + s * amp * 0.14; pose.arz = 0.12 + amp * 0.03; pose.wx = -1.12 + s * 0.035; pose.wz = 0.12 + s * amp * 0.05;
+      pose.arx = -0.3 + s * amp * 0.12; pose.arz = 0.14 + amp * 0.03; pose.wx = 0.5 + s * amp * 0.035; pose.wz = 0.06 + s * amp * 0.035;
       pose.tp = (st === 'sprint' ? 0.2 : isMoving ? 0.105 : 0) + Math.sin(time * 1.55) * (isMoving ? 0.012 : 0.016);
       pose.ty = -s * amp * 0.065; pose.tr = s * amp * 0.022;
       pose.by = isMoving ? Math.abs(c) * 0.065 * amp : Math.sin(time * 1.7) * 0.014;
@@ -1093,8 +1187,12 @@ export class Player {
     // rolling pivot, separate from pose damping
     if (st === 'roll') {
       const p = clamp01(this.stateTime / 0.48);
-      this.rollG.rotation.x = easeInOutQuad(p) * TAU;
-      this.rollG.position.y = 1.12 + Math.sin(p * Math.PI) * 0.24;
+      // dip the pivot toward the ground instead of lifting the body into the air
+      const angle = easeInOutQuad(p) * this.rollSpin;
+      this.rollG.rotation.x = angle;
+      // keep the tucked silhouette skimming the floor instead of sinking through it
+      const lift = sampleRollLift(this.rollSpin >= 0 ? ROLL_LIFT_FORWARD : ROLL_LIFT_BACKWARD, Math.abs(angle));
+      this.rollG.position.y = 1.12 - Math.sin(p * Math.PI) * 0.28 + lift;
     } else if (st === 'dead') {
       this.rollG.rotation.x = damp(this.rollG.rotation.x, -1.38, 5.5, dt);
       this.rollG.position.y = damp(this.rollG.position.y, 0.72, 5.5, dt);
@@ -1117,8 +1215,45 @@ export class Player {
       t.rotation.x = damp(t.rotation.x, 0.28 + flow * 0.55 + Math.sin(time * 3.2 + i * 1.7) * 0.1, 7, dt);
       t.rotation.z = ([0.12, -0.06, -0.16][i] ?? 0) + Math.sin(time * 2.4 + i * 1.25) * 0.07 + flow * (i === 0 ? 0.04 : -0.03);
     }
+    // sword state: stowed across the back during exploration, rolling and healing;
+    // drawn into the right hand only for charges, swings and the victory salute.
+    if (st === 'attack' || st === 'heavy' || st === 'charge' || st === 'victory') this.weaponOut = true;
+    else if (st === 'roll' || st === 'heal' || st === 'dead') this.weaponOut = false;
+    else if ((st === 'idle' || st === 'run' || st === 'sprint') && this.combatGrace <= 0) this.weaponOut = false;
+    this.weaponG.visible = this.weaponOut;
+    // The stowed greatsword, long hat quill and hanging cloth are tucked away while
+    // the hunter tumbles (or lies downed): stiff 1-2m pieces strapped to a full
+    // somersault would otherwise sweep straight through the ground.
+    const downed = st === 'roll' || st === 'dead';
+    this.backSword.visible = !this.weaponOut && !downed;
+    this.hatPlume.visible = !downed;
+    for (const c of this.capeSegs) c.visible = !downed;
+    for (const t of this.scarfTails) t.visible = !downed;
     this.updateWeaponGlow(dt, time);
     this.updateWeaponTrail(time);
+    this.updateContactShadow(dt);
+  }
+
+  /** Ground-hugging contact shadow aligned to the local slope and expanded during a roll. */
+  private updateContactShadow(dt: number) {
+    if (!this.shadowBlob) return;
+    const x = this.pos.x, z = this.pos.z;
+    const e = 0.34;
+    const gy = this.world.getHeight(x, z);
+    const nx = this.world.getHeight(x - e, z) - this.world.getHeight(x + e, z);
+    const nz = this.world.getHeight(x, z - e) - this.world.getHeight(x, z + e);
+    this.shadowNormal.set(nx, 2 * e, nz).normalize();
+    this.shadowQuat.setFromUnitVectors(this.upAxis, this.shadowNormal);
+    this.shadowBlob.position.set(x, gy + 0.06, z);
+    this.shadowBlob.quaternion.copy(this.shadowQuat);
+    const p = this.state === 'roll' ? clamp01(this.stateTime / 0.48) : 0;
+    const tuck = Math.sin(Math.PI * p);
+    let targetOpacity = this.state === 'dead' ? 0.34 : 0.82 + tuck * 0.1;
+    if (this.world.isWaterAt(x, z)) targetOpacity *= 0.55;
+    this.shadowScale = damp(this.shadowScale, 1 + tuck * 0.16, 16, dt);
+    this.shadowOpacity = damp(this.shadowOpacity, targetOpacity, 12, dt);
+    this.shadowBlob.scale.set(this.shadowScale, 1, this.shadowScale);
+    (this.shadowBlob.material as THREE.MeshBasicMaterial).opacity = this.shadowOpacity;
   }
 
   /** Dynamic blade energy: calm cyan at rest, intense gold as a heavy charge reaches its flash point. */
@@ -1140,7 +1275,7 @@ export class Player {
   private updateWeaponTrail(time: number) {
     const st = this.state;
     const life = st === 'heavy' || this.attackHeavy ? 0.23 : 0.155;
-    if (st === 'attack' || st === 'heavy') {
+    if (this.weaponOut && (st === 'attack' || st === 'heavy')) {
       const def = this.attackDef;
       const p = this.stateTime / def.duration;
       const lo = this.attackHeavy ? 0.15 : 0.14;
