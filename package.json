@@ -1,0 +1,27 @@
+{
+  "name": "voxel-hunt",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 4173",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host 127.0.0.1 --port 4173",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "simplex-noise": "^4.0.3",
+    "three": "^0.180.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.180.0",
+    "typescript": "^5.9.2",
+    "vite": "^7.1.3"
+  },
+  "description": "方界猎纪 · 烬角王庭 — Three.js 第三人称方块世界动作狩猎游戏",
+  "homepage": "https://rexyoung000.github.io/voxel-hunt/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/RexYoung000/voxel-hunt.git"
+  }
+}
