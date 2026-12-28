@@ -207,7 +207,9 @@ export class AudioEngine {
 
       // ---------------- master chain ------------------------------------
       const master = ac.createGain();
-      master.gain.value = 0.82;
+      // Make-up gain for comfortable in-game loudness. The soft ceiling keeps
+      // dense layers bounded without the transient squash of a compressor.
+      master.gain.value = 2.2;
       // A transparent soft ceiling instead of stacked compressors: transients stay
       // punchy, layers keep their relative balance and nothing ever hard-clips.
       const ceiling = ac.createWaveShaper();
