@@ -634,6 +634,7 @@ export class Boss {
     // heavy footstep dust
     if (speed > 1 && Math.sin(this.walkPhase) > 0.94 && Math.random() < dt * 16) {
       this.effects.dust(new THREE.Vector3(this.pos.x + Math.sin(this.facingYaw) * 1.4, this.pos.y, this.pos.z + Math.cos(this.facingYaw) * 1.4), 1, 1.6, '#ab9478');
+      this.audio.bossStep();
     }
     return speed;
   }
@@ -796,7 +797,7 @@ export class Boss {
           this.effects.streaks(center.clone().setY(center.y + 0.7), new THREE.Vector3(Math.cos(this.facingYaw) * a.tailDir, 0.25, -Math.sin(this.facingYaw) * a.tailDir), 10, {
             colors: ['#ffb56a', '#ff8a3d', '#ead6b4'], speed: [4, 10], life: [0.22, 0.5], spread: 0.9, stretch: 0.035, gravity: 5,
           });
-          this.audio.swish(true, false);
+          this.audio.tailWhoosh();
           this.audio.slam();
           this.callbacks.onShake(0.55);
           if (alive && Math.hypot(px - this.pos.x, pz - this.pos.z) < a.radius + 0.2) {
@@ -862,7 +863,7 @@ export class Boss {
       } else if (a.t < a.windup + a.active) {
         if (!a.started) {
           a.started = true; a.tickTimer = 0.12; a.fireTimer = 0;
-          this.audio.fire();
+          this.audio.fire(a.active);
           this.callbacks.onShake(0.35);
         }
         a.indicator?.setProgress(1);
@@ -942,7 +943,7 @@ export class Boss {
           const p = new THREE.Vector3(h.x, this.world.arena.y, h.z);
           this.effects.spawnShockwave(p, h.radius + 0.45, '#ff5a25', 0.42, 0.7);
           this.effects.burst(new THREE.Vector3(h.x, this.world.arena.y + 0.4, h.z), { count: 26, colors: ['#ff5d1e', '#ffb24d', '#ff8c35'], speed: [2.5, 8], up: 4.5, size: [.16, .45], life: [.4, .9], gravity: 5.5, spread: 1.8 });
-          this.audio.slam();
+          this.audio.emberBurst();
           this.callbacks.onShake(0.35);
           if (alive && Math.hypot(player.pos.x - h.x, player.pos.z - h.z) < h.radius + 0.1) {
             this.callbacks.onHitPlayer(15 * mult, h.x, h.z, 8);

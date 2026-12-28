@@ -158,3 +158,55 @@
   - W + Space 前滚：位移 **3.97m**、`rollSpin=+TAU`；逐帧采样 58 帧，可见网格最低点相对地面最小值 **−0.012m**；120 FPS、`quality=high`；翻滚结束后仍保持收剑姿态。
   - 传送王庭 → Boss 登场 → 锁定 → 真实 J×3（0 / 80 / 270ms）+ 按住 K 0.95s：总命中 4、总伤害 381、最高单发 159、Boss 1400→1019、烬角 200→93；118 FPS、`quality=high`；收招并等待 1.4s 后回到 `idle`，自动收剑（`weaponOut=false`、`backSword.visible=true`），页面错误 0。
 - 线上验收截图保存在本次自动化任务的 `shots/` 目录（不进仓库）；`docs/screenshots/` 中的关键图片均为同一份 `dist/` 在本地 1440×900 电影画质下拍摄。
+
+## 第四轮：材质与特效驱动的音效重设计（2026-12-28 傍晚）
+
+### 反馈与定位
+- 玩家反馈原音效“听着难受”，要求按游戏画面里的效果与材质来设计声音。
+- 现状审计：
+  - 共用一套 `tone()` / `noise()`：UI 是三角波滑音“哔”声，蓄力阈值是 440→660 Hz 的三角波滴答，攻击是锯齿波 + 带通噪声扫频，命中是正弦低音 + 噪声，Boss 咆哮是锯齿波叠软削波、破角里有 210→64 Hz 的方波并调用 UI 铃声；
+  - 所有地表脚步都是同一个 75 ms 低通噪声，不同材质之间没有听觉差别；
+  - 接触阴影、翻滚、扬尘等画面已经重做，但声音没有跟上：翻滚借用的是挥剑 `swish(false)`；
+  - 主总线串联了胶水压缩（threshold −16…−20、ratio 3.2–4）与限制器，离线测试显示短促冲击峰会被压低约 10 dB，而持续音会被自动补偿抬高，造成“命中/脚步发闷而持续床反而显响”的失衡；
+  - 风声直连 master，静音与音量滑杆关不掉风床（旧 bug）。
+
+### 改动清单
+- `src/core/Audio.ts` 重写为材质声音引擎：白/粉/褐三色噪声缓冲、2.6 s 带早期反射的房间卷积 IR、模态合成（非谐波分音、逐分音衰减/pan）、滤波噪声层（HP/带通/低通/扫频、attack/hold/decay）、下潜正弦 `thump`、软饱和 `growl`、青铜钟、暖色低通长音；全部事件按材质与时长分层。
+- 音效事件：`uiToggle` / `uiBack` / `guideOpen` / `guideClose` / `lockOn` / `lockOff` / `lockDenied` 新增；`hit`、`swish`、`slam`、`roar`、`fire(duration)`、`hornBreak`、`victory`、`defeat`、`heal`、`pickup`、`hurt`、`notify` 重写；新增 `step(surface)`（7 种）、`roll(surface, duration)`、`rollLand(surface)`、`bossStep()`、`tailWhoosh()`、`emberBurst()`、`healDraw()`、`setChargeLevel()`、`setEnvironment()`。
+- `Player.ts`：`PlayerCallbacks.onFootstep(surface, sprint)`；新增 `currentSurface()`，按 `World.isWaterAt / isOnBridge / surfaceAt` 映射 water / wood / grass / gravel / snow / earth / stone；`tryDodge` 触发 `roll()`，0.48 s 落地帧触发 `rollLand()`，`startHeal()` 触发 `healDraw()`，每帧以实际蓄力值驱动 `setChargeLevel()`，`reset` 时关闭声床。
+- `Boss.ts`：追逐扬尘帧触发 `bossStep()`；尾扫从通用挥剑声改为 `tailWhoosh()`；吐息把 `a.active` 传给 `fire(duration)`；余烬圈爆炸从 `slam()` 改为 `emberBurst()`；破角里的 UI `notify()` 已移除。
+- `main.ts`：`onFootstep` 改传材质；`updateAudioEnvironment()` 每帧用篝火距离（2.5–16.5 m）、8 方向×4 距离水面探测、`arenaHeat`×离王庭距离计算 fire/water/heat；UI 操作改用专属声音；标题「操作指南」首次点击即初始化 AudioContext。
+- 混音：移除两级压缩器，改为 SFX 三段整形（HP 30 Hz、3.2 kHz 宽峰 −2.5 dB、6.2 kHz 高架 −3 dB）+ master 0.82 + 软上限（tanh/0.9，2× 过采样）；音乐母线 HP 26 Hz + 6.5 kHz 高架 −1.5 dB；环境声全部走 SFX 母线；`setScene` / `setChargeLevel` 增加同值早退，避免每帧重复写 AudioParam。
+- `_dbg()` 增加 `audio` 引用供 QA 直接调用（仅隐藏调试入口；不进入玩家界面）。临时离线渲染实验页 `/audio-lab.html` / `/audio-lab.ts` 在验证后已删除，不参与构建。
+
+完整的材质词典、事件→画面映射、混音图与实测表见 [docs/AUDIO.md](AUDIO.md)。
+
+### 离线渲染验证（OfflineAudioContext）
+
+- 方法：临时渲染页在真实 `AudioEngine` 上以 `OfflineAudioContext(2, N, 48000)`、`{beds:false}` 逐个渲染 SFX（保留三色噪声、卷积混响、SFX 总线滤波、软上限；只是不启动音乐/环境）。在 `AudioContext` 相同的 `setVolumes(1,1)` 下测峰值/RMS/削波；导出 24 kHz 单声道 WAV 用 numpy 做 A 加权频段与谱图。另以 `beds:true` 并手动静音其他层渲染音乐拨弦、标题钟、战斗鼓与单层环境床。
+- **69 个最终片段，0 个削波样本**（`|x|≥0.999` 计数为 0）；最响 `slam()` 峰值 **−7.59 dBFS**，其余冲击类峰值 −9～−18 dBFS，脚步 −22～−25 dBFS，UI 轻点 −22～−25 dBFS；完整表见 `docs/AUDIO.md`。
+- 三轮校准记录：
+  1. 初次替换音源后，轻击挥剑、脚步、指南、锁定等峰值在 −31～−41 dBFS，明显小于命中类，于是按实测逐个提升输出增益（如轻击空气层 +6.5×、各级脚步按材质 trim、UI tick 3–4.8×）；
+  2. 按材质补强后仍有石地/木桥脚步偏闷、钢刃金属泛音被低频淹没、Boss 咆哮中频纹理少的问题；为石地加入 870/1420 Hz 石材模态与 2.2k→1.5k 短促鞋跟噪声，为木桥加入 610/960 Hz 空腔模态，为命中提高钢刃非谐波分音，为咆哮加入 820→560 Hz 的喉部带通并抬高截止频率；
+  3. 环境床初测偏吵（篝火/风叶/河/热全开 RMS −36.4 dBFS，超过脚步约 8 dB）；把风、叶、篝火褐噪、河水、熔核低频分别降低约 1/3–1/2，最终单个环境床 RMS −41.7～−47.0 dBFS，篝火全开峰值约 −29.4 dBFS、RMS −41.7 dBFS，低于正常脚步与界面反馈。
+- 音乐：探索拨弦峰值约 −29.9 dBFS、标题钟约 −26.2 dBFS、战斗鼓约 −16.6 dBFS（均在默认 `setVolumes(0.7, 0.8)` 下）；原来的拨弦过轻（−36.6 dBFS），已提高谐波模态增益。
+- 最终 A 加权听感平衡（客观）：轻/重/满蓄挥剑 A 加权重心约 1.5 / 1.0 / 0.6 kHz；命中 0.9 kHz、会心 1.3 kHz（会心在 2–8 kHz 的能量比轻击高约 15–25 dB）；火、草、砾、水约 1.0 / 1.4 / 2.1 / 1.2 kHz；石、木、土较低（0.2–0.7 kHz）并各自由模态频率区分。没有出现某类事件长期占据 4 kHz 以上能量、或单个连续床电平远超瞬态的情况。
+
+### 真实浏览器回归
+
+| 项目 | 结果 |
+| --- | --- |
+| 标题首次交互 | 初始 `audio.ready=false`；点击「操作指南」后 `ready=true, scene=title`（点击手势内初始化 AudioContext）；静音按钮可切换 `muted=true/false`，均无报错 |
+| 场景状态机 | 开始狩猎：`explore`；暂停：`paused`；继续：`explore`；Boss 战：`battle`；胜利：`victory`；返回标题：`title`；AudioContext 始终 running，页面/console 错误均 0 |
+| 45 个公开音频方法逐一调用（真实 AudioContext，含全部 UI、7 种脚步、7 种翻滚、7 种落地、3 种挥剑、3 种命中、Boss 全招式、蓄力三阈值 + 连续床、胜利/失败/治疗/拾取/环境等） | 45/45 执行成功；无异常、无 console 警告，AudioContext 保持运行 |
+| 地表奔跑（W 键真实触发脚步） | 7 类目标地表都实际进入 run/sprint 并至少触发 1 次 `audio.step`：草地→石地 6.60 m、土→水 5.06 m、砾→水 5.51 m、石 6.98 m、雪/沙 6.72 m、水 6.49 m、木桥 10.56 m；中途地表自然切换时映射随之切换，无报错 |
+| 翻滚 + 受击 + 治疗 | W→Space 后 0.48 s 回到 idle；`hurtPlayer(40)` 触发受击声；E 治疗回到 120 HP；无报错 |
+| Boss 战 | 锁定 → J×3 + 按住 K 1.0 s；Boss 进入 attack/chase 循环并持续出招；战斗状态采样 108–117 FPS、`quality=high`；Boss 击杀 → 胜利 → 返回标题全程无错 |
+| 性能 A/B（Boss 战中） | 音频运行中采到一次 95.8 FPS 平均值（含 32/71/93 的短时低点，Boss 刚开始出招）；`audio.ctx.suspend()` 后 4 s 平均 **119.9 FPS**；`resume()` 后 4 s 平均 **119.6 FPS**。持续运行时无音频相关掉帧。另一次连续调用 45 个长尾音效的压力测试里读到过 27 FPS，当时全部胜利/失败/咆哮/火焰长尾仍在叠播；之后在干净流程、A/B 与两次独立 Boss 战中均恢复 108–120 FPS |
+| 移动端 390×844（触控模拟） | 点击开始后 `audio.ready=true, scene=explore`，119 FPS、`quality=high`、触控 UI 可见、`scrollWidth=390`、无错误 |
+
+### 第四轮仍未覆盖 / 边界
+- **没有人工听感评审**：自动化环境没有可用的音频输出回路；已用离线渲染（真实 AudioEngine 单元）+ A 加权频谱/峰值/RMS/削波统计 + 真实 AudioContext 运行来验证，但“是否好听、是否舒服”仍以玩家实际听感为准；若某具体事件仍难受，需要按事件名称进一步调音。
+- 离线测量是单事件/单组片段，不是整首音乐 + 环境 + 多个音效叠播时的实时总线响度；完整混音的峰值由 master 软上限保护，未做长时间响度统计（LUFS）。
+- 未做 >30 分钟的节点/内存泄漏曲线；只验证了多轮切换、暂停恢复、批量叠加与完整战斗流程无报错、无持续残留。
+- 首次在标题通过「操作指南」初始化音频后，标题环境声会开始播放并持续到开始游戏；这是为了让首次点击就有听觉反馈，属于行为变化。
