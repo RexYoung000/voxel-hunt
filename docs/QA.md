@@ -169,3 +169,5 @@
 - 角色、持剑、翻滚、阴影与穿模修复不受影响：这些改动在 `2e1dff8` 已经存在并保持。
 - 恢复后的实际效果：旧版的音效音色、位置与音量关系回归；第五轮的 +8.6 dB 响度补偿也一并撤回（它是基于新版引擎的绝对电平问题而加的）。
 - 后续原则：不再脱离试听做大面积音效替换；若还要改进音效，按具体事件逐个调整，并先提供可试听的对比。
+- 回滚部署已完成并线上确认：`gh-pages` commit `132c52e`，`main` commit `9959634`；禁用缓存后公网首页指向 `assets/index-CPaHbsxk.js`（与 `2e1dff8` 的旧音频引擎构建一致），`_dbg()` 不再含 `audio`（确认第四/五轮改动已全部撤回）。AudioContext 正常：`ready=true, scene=explore/battle`；营地 120 FPS、Boss 战 108 FPS；真实 J×3 + 蓄力命中 3 次 / 伤害 123、Boss 1400→1277；页面错误 0。
+- 缓存提醒：部署刚完成时浏览器可能仍加载上一版 `assets/index-qmyVQVns.js`，需强制刷新（`Cmd / Ctrl + Shift + R`）或清缓存后才会拿到回滚后的 `index-CPaHbsxk.js`。
