@@ -148,3 +148,13 @@
 - 翻滚 0.48s 与倒地期间，背剑、长翎羽、披风、围巾会暂时隐藏，落地后恢复；这是为了避免 1–2m 的硬质/垂挂部件随空翻扫进地形。战斗中的挥击、蓄力、胜利仍保留全部部件。
 - 前滚时（最低点贴地约束）角色中心会随不规则的收身形状自然升高，最高抬升 0.87m；这不是旧版那种没有位移的悬空旋转（有 4m 位移、尘烟、起步/落地反馈与贴合地面的接触点）。
 - 延续前两轮的边界：Pointer Lock 下真实鼠标左/右键、人工听感、真机触屏与 ≥30 分钟泄漏测试未做；本轮新增的 `freeze()` 是测试 API，只在 `window.__voxelHunt` 上暴露，不进入任何玩家界面。
+
+### 第三轮线上验收（GitHub Pages）
+
+- 新构建已推送至 `gh-pages`（commit `d5d27c9`，源码 `main` commit `8c2d052`），Pages 状态 `built`；公网首页指向 `assets/index-CPaHbsxk.js`，与本地 `dist/` 一致。
+- 1440×900、DPR 1 在公网地址 https://rexyoung000.github.io/voxel-hunt/ 实测：
+  - 标题加载正常；JS、CSS、Cinzel 与 Oxanium 四个资源请求全部成功，两项字体 `document.fonts.check` 均为 true；页面错误 0。
+  - 待机 / 奔跑：`weaponOut=false`、右手剑隐藏、`backSword.visible=true`、翎羽可见（收剑在背生效）。
+  - W + Space 前滚：位移 **3.97m**、`rollSpin=+TAU`；逐帧采样 58 帧，可见网格最低点相对地面最小值 **−0.012m**；120 FPS、`quality=high`；翻滚结束后仍保持收剑姿态。
+  - 传送王庭 → Boss 登场 → 锁定 → 真实 J×3（0 / 80 / 270ms）+ 按住 K 0.95s：总命中 4、总伤害 381、最高单发 159、Boss 1400→1019、烬角 200→93；118 FPS、`quality=high`；收招并等待 1.4s 后回到 `idle`，自动收剑（`weaponOut=false`、`backSword.visible=true`），页面错误 0。
+- 线上验收截图保存在本次自动化任务的 `shots/` 目录（不进仓库）；`docs/screenshots/` 中的关键图片均为同一份 `dist/` 在本地 1440×900 电影画质下拍摄。
