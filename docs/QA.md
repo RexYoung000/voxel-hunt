@@ -267,3 +267,12 @@
 ### 第五轮边界
 - 这仍是客观响度修正，不是人工听感终审。修正后整体电平已回到常见范围（冲击 −2 dBFS 左右、脚步 −13～−17 dBFS、UI −14～−17 dBFS、音乐/环境按各自滑杆），但“是否够响/舒服”最终取决于玩家设备与偏好。
 - 软上限在输入超过 ±1 时会把波形钳在约 −2 dBFS 以内（不会产生 0 dBFS 以上的削波样本）；极端叠播时可能有圆滑限幅而非动态压缩。若更偏好高动态范围，可以将滑杆略降后使用。
+
+### 第五轮线上验收（GitHub Pages）
+
+- 新构建已推送至 `gh-pages`（commit `ee8e9de`，源码 `main` commit `08da3b2`），Pages 状态 `built`；公网首页指向 `assets/index-qmyVQVns.js`（786.86 KB 原始 / 215.29 KB gzip），与本地 `dist/` 一致。
+- 1440×900、DPR 1 在公网地址 https://rexyoung000.github.io/voxel-hunt/ 实测：
+  - JS、CSS、Oxanium 与 Cinzel 字体四个资源全部成功，两项字体检测 true；初始 `audio.ready=false, scene=title`。
+  - 「操作指南」首次点击后关闭 → 开始狩猎：进入游戏后 `audio.ready=true, scene=explore`，`AudioContext.state='running'`，**`master.gain=2.2`**（确认新响度补偿已上线）；营地 120 FPS、`quality=high`、页面错误 0。
+  - 传送王庭 → 跳过登场 → 锁定 → 真实 J×3 + 0.9 s 蓄力重斩：Boss 处于 attack 循环，命中 3 次 / 伤害 123 / Boss 1400→1277；**112 FPS、`quality=high`**、AudioContext 仍 running、`master.gain=2.2`、页面错误 0。
+  - 公网运行状态确认了 `master.gain=2.2` 已生效；整体响度提升的绝对数值来自同一份 `dist/` 源码的本地离线复测，实际主观响度仍以玩家设备上的听感为准。
