@@ -112,6 +112,7 @@ export class Boss {
   deadTime = 0;
   hornBroken = false;
   hitFlash = 0;
+  hitRecoil = 0;
   private attack: BossAttack | null = null;
   private hazards: Hazard[] = [];
   private deathReported = false;
@@ -368,6 +369,7 @@ export class Boss {
     this.deadTime = 0; this.introTime = 0; this.enrageTime = 0; this.staggerTimer = 0;
     this.decisionTimer = 0.55; this.chargeCd = 1.5; this.breathCd = 2.2; this.leavingTimer = 0;
     this.facingYaw = 0.68; this.walkPhase = 0; this.speed = 0; this.hitFlash = 0;
+    this.hitRecoil = 0;
     this.hornL.visible = true; this.hornR.visible = true;
     this.root.visible = true;
     this.pos.set(this.home.x, this.world.getHeight(this.home.x, this.home.z), this.home.z);
@@ -387,6 +389,7 @@ export class Boss {
     this.audio.roar(true);
     this.effects.spawnShockwave(new THREE.Vector3(this.pos.x, this.pos.y, this.pos.z), 21, '#ff8a43', 0.9, 1.0);
     this.effects.dust(new THREE.Vector3(this.pos.x, this.pos.y, this.pos.z), 22, 7.0, '#b69978');
+    this.effects.dustRing(new THREE.Vector3(this.pos.x, this.pos.y, this.pos.z), 6.4, 28, '#b99c7e');
     this.callbacks.onShake(0.85);
   }
 
@@ -421,7 +424,8 @@ export class Boss {
     if (crit) dmg *= 1.55;
     dmg = Math.max(1, Math.round(dmg));
     this.hp = Math.max(0, this.hp - dmg);
-    this.hitFlash = 0.11;
+    this.hitFlash = 0.09;
+    this.hitRecoil = Math.max(this.hitRecoil, opts.heavy ? 0.8 : 0.38);
     let hornBrokenNow = false;
     if (zone === 'head' && this.hornHp > 0) {
       const partDmg = base * (opts.charged ? 1.0 : opts.heavy ? 0.55 : 0.32) + (opts.charged ? 24 : 0);
@@ -477,6 +481,10 @@ export class Boss {
     this.callbacks.onShake(1.0);
     this.effects.spawnShockwave(new THREE.Vector3(this.pos.x, this.pos.y, this.pos.z), nextPhase === 3 ? 24 : 18, nextPhase === 3 ? '#ff4b1d' : '#ff7e36', 0.95, 1.0);
     this.effects.burst(new THREE.Vector3(this.pos.x, this.pos.y + 4, this.pos.z), { count: 46, colors: ['#ff6a1d', '#ffc16a', '#ff9a3d'], speed: [4, 13], up: 5, size: [.15, .45], life: [.5, 1.2], gravity: 5 });
+    this.effects.dustRing(new THREE.Vector3(this.pos.x, this.pos.y, this.pos.z), 5.0, 26, '#bd9c7c');
+    this.effects.streaks(new THREE.Vector3(this.pos.x, this.pos.y + 1.2, this.pos.z), new THREE.Vector3(0, 1, 0), 18, {
+      colors: ['#ffbb66', '#ff7b32', '#fff0d0'], speed: [5, 14], life: [0.32, 0.75], spread: 0.85, stretch: 0.045, gravity: 5,
+    });
     this.decisionTimer = 0.35;
   }
 
@@ -488,6 +496,10 @@ export class Boss {
     this.callbacks.onShake(1.0);
     this.effects.spawnShockwave(new THREE.Vector3(this.pos.x, this.pos.y, this.pos.z), 18, '#ff6b2a', 1.0, 1.2);
     this.effects.burst(new THREE.Vector3(this.pos.x, this.pos.y + 4.2, this.pos.z), { count: 70, colors: ['#ff6b2a', '#ffc56b', '#ff8a3d'], speed: [3, 12], up: 5, size: [.16, .5], life: [.7, 1.8], gravity: 2.6, spread: 2.2 });
+    this.effects.dustRing(new THREE.Vector3(this.pos.x, this.pos.y, this.pos.z), 7.0, 34, '#c3aa87');
+    this.effects.streaks(new THREE.Vector3(this.pos.x, this.pos.y + 1.5, this.pos.z), new THREE.Vector3(0, 1, 0), 30, {
+      colors: ['#ffd28b', '#ff8a3c', '#fff2d7'], speed: [6, 17], life: [0.4, 0.95], spread: 0.9, stretch: 0.05, gravity: 6,
+    });
   }
 
   // -------------------------------------------------------------------------
@@ -754,6 +766,11 @@ export class Boss {
         this.effects.spawnShockwave(impact, a.radius + 0.6, '#ff8a3c', 0.55, 1.0);
         this.effects.burst(new THREE.Vector3(a.targetX, this.world.arena.y + 0.5, a.targetZ), { count: 46, colors: ['#ff7a2c', '#ffb452', '#d8b083', '#8e7e66'], speed: [3, 10], up: 5, size: [.18, .5], life: [.45, 1.15], gravity: 8, spread: 2.4 });
         this.effects.dust(impact, 20, a.radius * 0.85, '#c0a684');
+        this.effects.dustRing(impact, a.radius * 0.95, 26, '#bfa384');
+        this.effects.impactFlash(new THREE.Vector3(a.targetX, this.world.arena.y + 0.45, a.targetZ), '#ffd18a', 1.7);
+        this.effects.streaks(new THREE.Vector3(a.targetX, this.world.arena.y + 0.3, a.targetZ), new THREE.Vector3(0, 1, 0), 20, {
+          colors: ['#ffc16b', '#ff8a36', '#fff0d0'], speed: [5, 13], life: [0.28, 0.64], spread: 0.72, stretch: 0.04, gravity: 8,
+        });
         this.audio.slam();
         this.callbacks.onShake(0.95);
         if (alive && Math.hypot(px - a.targetX, pz - a.targetZ) < a.radius + 0.15) {
@@ -775,6 +792,10 @@ export class Boss {
           const center = new THREE.Vector3(this.pos.x, this.world.arena.y, this.pos.z);
           this.effects.spawnShockwave(center, a.radius + 0.5, '#ff9a4e', 0.45, 1.2);
           this.effects.dust(center, 14, a.radius * 0.7, '#c2a585');
+          this.effects.dustRing(center, a.radius * 0.78, 18, '#c1a583');
+          this.effects.streaks(center.clone().setY(center.y + 0.7), new THREE.Vector3(Math.cos(this.facingYaw) * a.tailDir, 0.25, -Math.sin(this.facingYaw) * a.tailDir), 10, {
+            colors: ['#ffb56a', '#ff8a3d', '#ead6b4'], speed: [4, 10], life: [0.22, 0.5], spread: 0.9, stretch: 0.035, gravity: 5,
+          });
           this.audio.swish(true, false);
           this.audio.slam();
           this.callbacks.onShake(0.55);
@@ -796,6 +817,7 @@ export class Boss {
           a.started = true; a.indicator?.remove(); a.indicator = null;
           this.audio.roar(false);
           this.callbacks.onShake(0.25);
+          this.effects.dustRing(new THREE.Vector3(this.pos.x, this.pos.y, this.pos.z), 2.5, 16, '#bda588');
         }
         const speed = a.chargeDist / a.active;
         const ux = Math.sin(a.yaw), uz = Math.cos(a.yaw);
@@ -808,6 +830,11 @@ export class Boss {
           a.dustTimer = 0.045;
           this.effects.dust(new THREE.Vector3(this.pos.x - ux * 2, this.pos.y, this.pos.z - uz * 2), 2, 1.8, '#b69e80');
           this.effects.burst(new THREE.Vector3(this.pos.x + ux * 2, this.pos.y + 0.5, this.pos.z + uz * 2), { count: 2, colors: ['#ff8a34', '#ffc168'], speed: [1, 4], up: 2, size: [.08, .22], life: [.25, .5], gravity: 4, spread: 0.7 });
+          if (this.rng.chance(0.7)) {
+            this.effects.streaks(new THREE.Vector3(this.pos.x - ux * 2.1, this.pos.y + 0.8, this.pos.z - uz * 2.1), new THREE.Vector3(-ux, 0.25, -uz), 2, {
+              colors: ['#ffb267', '#ff8435', '#ffe2bb'], speed: [3, 8], life: [0.18, 0.38], spread: 0.5, stretch: 0.032, gravity: 3.5,
+            });
+          }
         }
         if (alive && !a.chargeHit) {
           const d = Math.hypot(px - this.pos.x, pz - this.pos.z);
@@ -846,6 +873,10 @@ export class Boss {
           const ux = Math.sin(a.yaw), uz = Math.cos(a.yaw);
           const dir = new THREE.Vector3(ux, 0, uz);
           this.effects.fireBurst(origin, dir, 0.33, 4);
+          if (this.rng.chance(0.45)) {
+            this.effects.streaks(origin, dir, 2, { colors: ['#ffd18a', '#ff8a3d', '#fff2d5'], speed: [8, 17], life: [0.2, 0.42], spread: 0.24, stretch: 0.034, gravity: -0.6, drag: 0.45 });
+          }
+          if (this.rng.chance(0.14)) this.effects.smoke(origin, '#544743', 1.25);
         }
         // burning ground ticks
         a.tickTimer -= dt;
@@ -1074,6 +1105,16 @@ export class Boss {
     this.bodyG.position.y = lerp(this.bodyG.position.y, this.anim.bodyY, off);
     this.bodyG.rotation.x = lerp(this.bodyG.rotation.x, this.anim.pitch, off);
     this.bodyG.rotation.z = lerp(this.bodyG.rotation.z, this.anim.roll, off);
+    // short, readable mass recoil on every connect — stronger for heavy strikes
+    this.hitRecoil = Math.max(0, this.hitRecoil - dt * 4.8);
+    if (this.hitRecoil > 0) {
+      const rec = this.hitRecoil * this.hitRecoil;
+      this.bodyG.position.z = -rec * 0.48;
+      this.bodyG.rotation.x -= this.hitRecoil * 0.055;
+      this.bodyG.position.x = Math.sin(time * 72) * this.hitRecoil * 0.06;
+    } else if (this.bodyG.position.z !== 0) {
+      this.bodyG.position.z = 0; this.bodyG.position.x = 0;
+    }
 
     // neck & head
     this.neckG.rotation.x = lerp(this.neckG.rotation.x, this.anim.neckX, 1 - Math.exp(-9 * dt));
@@ -1119,8 +1160,8 @@ export class Boss {
     this.eyeMat.emissiveIntensity = ((this.phase === 1 ? 4.4 : this.phase === 2 ? 5.2 : 6.2) + Math.sin(time * 3.4) * 0.35) * deadFade;
     this.coreLight.intensity = (this.phase === 1 ? 46 : this.phase === 2 ? 72 : 108) * (0.86 + Math.sin(time * 7.1) * 0.1 + (st === 'enrage' ? 0.4 : 0)) * deadFade;
     if (this.hitFlash > 0) {
-      const f = this.hitFlash / 0.11;
-      for (const m of this.flashMats) { m.emissive.setRGB(1, 0.24, 0.08); m.emissiveIntensity = f * 0.3; }
+      const f = this.hitFlash / 0.09;
+      for (const m of this.flashMats) { m.emissive.setRGB(1, 0.22, 0.07); m.emissiveIntensity = f * 0.055; }
       this.flashState = true;
     } else if (this.flashState) {
       for (const m of this.flashMats) { m.emissive.setRGB(0, 0, 0); m.emissiveIntensity = 0; }

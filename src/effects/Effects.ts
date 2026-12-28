@@ -105,6 +105,65 @@ interface Particle {
   r: number; g: number; b: number; alpha: number; gravity: number; drag: number;
 }
 
+/** Additive line-segment sparks: sharp streaks instead of soft round motes. */
+class StreakPool {
+  readonly lines: THREE.LineSegments;
+  private geo: THREE.BufferGeometry;
+  private pos: Float32Array;
+  private col: Float32Array;
+  private parts: { x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; maxLife: number; stretch: number; r: number; g: number; b: number; gravity: number; drag: number }[] = [];
+  private max: number;
+
+  constructor(scene: THREE.Scene, max: number) {
+    this.max = max;
+    this.geo = new THREE.BufferGeometry();
+    this.pos = new Float32Array(max * 6);
+    this.col = new Float32Array(max * 6);
+    this.geo.setAttribute('position', new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage));
+    this.geo.setAttribute('color', new THREE.BufferAttribute(this.col, 3).setUsage(THREE.DynamicDrawUsage));
+    this.geo.setDrawRange(0, 0);
+    const mat = new THREE.LineBasicMaterial({
+      vertexColors: true, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: true,
+    });
+    this.lines = new THREE.LineSegments(this.geo, mat);
+    this.lines.name = 'spark-streaks';
+    this.lines.frustumCulled = false;
+    this.lines.renderOrder = 8;
+    scene.add(this.lines);
+  }
+
+  emit(x: number, y: number, z: number, vx: number, vy: number, vz: number, life: number, r: number, g: number, b: number, stretch: number, gravity = 6, drag = 0.5) {
+    if (this.parts.length >= this.max) this.parts.shift();
+    this.parts.push({ x, y, z, vx, vy, vz, life, maxLife: life, stretch, r, g, b, gravity, drag });
+  }
+
+  update(dt: number) {
+    const list = this.parts;
+    let n = 0;
+    for (let i = 0; i < list.length && n < this.max; i++) {
+      const p = list[i];
+      p.life -= dt;
+      if (p.life <= 0) continue;
+      p.vy -= p.gravity * dt;
+      const drag = Math.max(0, 1 - p.drag * dt);
+      p.vx *= drag; p.vy *= drag; p.vz *= drag;
+      p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
+      list[n] = p;
+      const fade = Math.min(1, p.life / p.maxLife * 1.8);
+      const o = n * 6;
+      this.pos[o] = p.x; this.pos[o + 1] = p.y; this.pos[o + 2] = p.z;
+      this.pos[o + 3] = p.x - p.vx * p.stretch; this.pos[o + 4] = p.y - p.vy * p.stretch; this.pos[o + 5] = p.z - p.vz * p.stretch;
+      this.col[o] = p.r * fade; this.col[o + 1] = p.g * fade; this.col[o + 2] = p.b * fade;
+      this.col[o + 3] = p.r * fade * 0.15; this.col[o + 4] = p.g * fade * 0.15; this.col[o + 5] = p.b * fade * 0.15;
+      n++;
+    }
+    list.length = n;
+    this.geo.setDrawRange(0, n * 2);
+    (this.geo.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
+    (this.geo.getAttribute('color') as THREE.BufferAttribute).needsUpdate = true;
+  }
+}
+
 export interface BurstOptions {
   count?: number;
   colors?: string[];
@@ -129,6 +188,8 @@ interface SlashFx {
 interface ShockwaveFx {
   mesh: THREE.Mesh;
   mat: THREE.MeshBasicMaterial;
+  halo: THREE.Mesh;
+  haloMat: THREE.MeshBasicMaterial;
   t: number; life: number; from: number; to: number; baseOpacity: number;
 }
 
@@ -157,20 +218,22 @@ const SLASH_FRAG = `
   varying vec2 vUv;
   void main() {
     float edge = sin(clamp(vUv.x, 0.0, 1.0) * 3.14159265);
-    edge = pow(max(edge, 0.0), 0.65);
-    float radial = smoothstep(0.0, 0.35, vUv.y) * smoothstep(1.0, 0.78, vUv.y);
-    float core = smoothstep(0.45, 0.8, vUv.y) * edge;
-    float a = (radial * edge * 0.7 + core * 0.6) * uOpacity;
-    gl_FragColor = vec4(uColor * (1.2 + core * 1.4), a);
+    edge = pow(max(edge, 0.0), 0.78);
+    float radial = smoothstep(0.0, 0.42, vUv.y) * smoothstep(1.0, 0.82, vUv.y);
+    float hot = smoothstep(0.52, 0.88, vUv.y) * edge;
+    float streaks = 0.82 + 0.18 * sin(vUv.x * 67.0 + sin(vUv.x * 23.0 + 1.7) * 2.2);
+    float a = (radial * edge * 0.62 + hot * 0.74) * streaks * uOpacity;
+    vec3 col = mix(uColor, vec3(1.0, 0.97, 0.9) * 1.65, hot * 0.62);
+    gl_FragColor = vec4(col * (1.25 + hot * 0.95), a);
   }`;
 
 function makeSlashGeometry(): THREE.BufferGeometry {
-  const arc = 2.3, segs = 30;
+  const arc = 2.42, segs = 36;
   const pos: number[] = [], uv: number[] = [], idx: number[] = [];
   for (let i = 0; i <= segs; i++) {
     const u = i / segs;
     const phi = (u - 0.5) * arc;
-    const inner = 0.5 + 0.14 * Math.abs(Math.cos(phi * 1.15));
+    const inner = 0.7 + 0.11 * Math.pow(Math.abs(Math.cos(phi * 1.2)), 1.4) - 0.04 * Math.abs(Math.sin(phi));
     for (const r of [inner, 1]) {
       pos.push(Math.sin(phi) * r, 0, Math.cos(phi) * r);
       uv.push(u, r === inner ? 0 : 1);
@@ -263,6 +326,7 @@ export class Effects {
   private scene: THREE.Scene;
   private hot: ParticlePool;
   private soft: ParticlePool;
+  private streak: StreakPool;
   private rng = new RNG('combat-fx-3');
   private slashGeo = makeSlashGeometry();
   private sectorGeos: Record<string, THREE.BufferGeometry> = {};
@@ -286,6 +350,7 @@ export class Effects {
     this.scene = scene;
     this.hot = new ParticlePool(scene, 1000, true, 'hot-particles');
     this.soft = new ParticlePool(scene, 520, false, 'soft-particles');
+    this.streak = new StreakPool(scene, 320);
   }
 
   resize(drawingBufferHeight: number, fovDeg: number) {
@@ -326,6 +391,84 @@ export class Effects {
         alpha: this.rng.range(0.2, 0.4), gravity: -0.15, drag: 1.3,
       });
     }
+  }
+
+  /** Outward ring of ground dust, used by rolls, slams and charged releases. */
+  dustRing(center: THREE.Vector3, radius: number, count = 18, color = '#bca585') {
+    const c = new THREE.Color(color);
+    for (let i = 0; i < count; i++) {
+      const a = (i / count) * TAU + this.rng.range(-0.22, 0.22);
+      const rr = radius * this.rng.range(0.72, 1.04);
+      const sp = this.rng.range(0.9, 2.7);
+      const l = this.rng.range(0.65, 1.25);
+      this.soft.emit({
+        x: center.x + Math.cos(a) * rr, y: center.y + this.rng.range(0.05, 0.32), z: center.z + Math.sin(a) * rr,
+        vx: Math.cos(a) * sp, vy: this.rng.range(0.25, 1.05), vz: Math.sin(a) * sp,
+        life: l, maxLife: l, size: this.rng.range(0.55, 1.05), grow: 2.1, r: c.r, g: c.g, b: c.b,
+        alpha: this.rng.range(0.24, 0.42), gravity: -0.08, drag: 1.4,
+      });
+    }
+  }
+
+  /** Directional hot sparks drawn as thin additive streaks. */
+  streaks(pos: THREE.Vector3, dir: THREE.Vector3, count = 12, opts: {
+    colors?: string[]; speed?: [number, number]; life?: [number, number]; stretch?: number;
+    spread?: number; gravity?: number; drag?: number; spreadRadius?: number;
+  } = {}) {
+    const {
+      colors = ['#ffd38f', '#ff9a48', '#fff2d8'], speed = [5, 14], life = [0.18, 0.45], stretch = 0.032,
+      spread = 0.6, gravity = 6, drag = 0.45, spreadRadius = 0.22,
+    } = opts;
+    const d = dir.clone().normalize();
+    const helper = Math.abs(d.y) > 0.9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0);
+    const u = new THREE.Vector3().crossVectors(d, helper).normalize();
+    const w = new THREE.Vector3().crossVectors(d, u);
+    const tints = colors.map((c) => new THREE.Color(c));
+    for (let i = 0; i < count; i++) {
+      const theta = Math.sqrt(this.rng.next()) * spread;
+      const phi = this.rng.range(0, TAU);
+      const vx = d.x * Math.cos(theta) + (u.x * Math.cos(phi) + w.x * Math.sin(phi)) * Math.sin(theta);
+      const vy = d.y * Math.cos(theta) + (u.y * Math.cos(phi) + w.y * Math.sin(phi)) * Math.sin(theta);
+      const vz = d.z * Math.cos(theta) + (u.z * Math.cos(phi) + w.z * Math.sin(phi)) * Math.sin(theta);
+      const sp = this.rng.range(speed[0], speed[1]);
+      const col = tints[i % tints.length];
+      const mul = this.rng.range(1.25, 2.3);
+      this.streak.emit(
+        pos.x + this.rng.range(-spreadRadius, spreadRadius), pos.y + this.rng.range(-spreadRadius, spreadRadius), pos.z + this.rng.range(-spreadRadius, spreadRadius),
+        vx * sp, vy * sp, vz * sp, this.rng.range(life[0], life[1]), col.r * mul, col.g * mul, col.b * mul,
+        stretch * this.rng.range(0.75, 1.25), gravity, drag,
+      );
+    }
+  }
+
+  /** Charged-energy motes pulled inward toward the hunter's blade. */
+  gather(center: THREE.Vector3, radius: number, colors = ['#9ffff0', '#ffe2a1', '#ffffff'], count = 3) {
+    const tints = colors.map((c) => new THREE.Color(c));
+    for (let i = 0; i < count; i++) {
+      const a = this.rng.range(0, TAU);
+      const r = this.rng.range(radius * 0.7, radius);
+      const y = center.y + this.rng.range(-0.5, 1.15);
+      const swirl = this.rng.range(-1.4, 1.4);
+      const col = tints[i % tints.length];
+      const mul = this.rng.range(1.2, 2.0);
+      const l = this.rng.range(0.28, 0.5);
+      this.hot.emit({
+        x: center.x + Math.cos(a) * r, y, z: center.z + Math.sin(a) * r,
+        vx: -Math.cos(a) * r * 3.5 - Math.sin(a) * swirl, vy: this.rng.range(0.35, 1.7), vz: -Math.sin(a) * r * 3.5 + Math.cos(a) * swirl,
+        life: l, maxLife: l, size: this.rng.range(0.065, 0.16), grow: 0.55, r: col.r * mul, g: col.g * mul, b: col.b * mul,
+        alpha: 0.95, gravity: -0.35, drag: 1.6,
+      });
+    }
+  }
+
+  /** A compact HDR flare that sells impact frames without lighting the whole scene. */
+  impactFlash(pos: THREE.Vector3, color = '#ffe2a6', scale = 1) {
+    const c = new THREE.Color(color);
+    const life = 0.13;
+    this.hot.emit({
+      x: pos.x, y: pos.y, z: pos.z, vx: 0, vy: 0, vz: 0, life, maxLife: life, size: 0.5 * scale, grow: 2.8,
+      r: c.r * 2.5, g: c.g * 2.5, b: c.b * 2.5, alpha: 1, gravity: 0, drag: 0,
+    });
   }
 
   smoke(pos: THREE.Vector3, color = '#8d8580', strength = 1) {
@@ -381,6 +524,20 @@ export class Effects {
     group.scale.setScalar(range * 0.82);
     this.scene.add(group);
     this.slashes.push({ group, mats, t: 0, life: heavy ? 0.42 : 0.27, range, sweep: dir * -1.5, yaw: yaw + dir * 0.55, tilt });
+    // a few loose motes peel off the leading edge so the arc feels like a swung blade, not a flat decal
+    const tint = new THREE.Color(color);
+    for (let i = 0; i < (heavy ? 12 : 6); i++) {
+      const a = yaw + dir * (this.rng.range(-0.75, 0.95));
+      const rr = range * this.rng.range(0.62, 0.96);
+      const l = this.rng.range(0.18, 0.36);
+      const m = this.rng.range(1.4, 2.4);
+      this.hot.emit({
+        x: pos.x + Math.sin(a) * rr, y: pos.y + this.rng.range(-0.15, 0.32), z: pos.z + Math.cos(a) * rr,
+        vx: Math.cos(a) * this.rng.range(0.8, 2.6) * dir, vy: this.rng.range(0.2, 1.6), vz: -Math.sin(a) * this.rng.range(0.8, 2.6) * dir,
+        life: l, maxLife: l, size: this.rng.range(0.045, 0.12), grow: 0.45, r: tint.r * m, g: tint.g * m, b: tint.b * m,
+        alpha: 0.9, gravity: 1.6, drag: 1.4,
+      });
+    }
   }
 
   spawnShockwave(pos: THREE.Vector3, toRadius: number, color = '#ff9145', life = 0.55, from = 0.6, thickness = 0.16) {
@@ -394,23 +551,35 @@ export class Effects {
     mesh.scale.setScalar(from);
     mesh.renderOrder = 6;
     this.scene.add(mesh);
-    this.waves.push({ mesh, mat, t: 0, life, from, to: toRadius, baseOpacity: 0.86 });
+    // a wider, softer halo behind the crisp ring gives the wave more air and scale
+    const haloGeo = new THREE.RingGeometry(0.38, 1, 72, 1);
+    const haloMat = new THREE.MeshBasicMaterial({
+      color, transparent: true, opacity: 0.24, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+    });
+    const halo = new THREE.Mesh(haloGeo, haloMat);
+    halo.rotation.x = -Math.PI / 2;
+    halo.position.copy(mesh.position); halo.position.y -= 0.012;
+    halo.scale.setScalar(from * 1.02);
+    halo.renderOrder = 5;
+    this.scene.add(halo);
+    this.waves.push({ mesh, mat, halo, haloMat, t: 0, life, from, to: toRadius, baseOpacity: 0.86 });
   }
 
   /** A crescent sword-wave that flies forward, used by a fully charged heavy cleave. */
   spawnTravelingSlash(pos: THREE.Vector3, yaw: number, range = 13.5, speed = 30, color = '#8ffff0') {
     const group = new THREE.Group();
     const mats: THREE.ShaderMaterial[] = [];
-    for (let l = 0; l < 2; l++) {
+    const layerColors = [color, '#ffe2a1', '#fff4d6'];
+    for (let l = 0; l < 3; l++) {
       const mat = new THREE.ShaderMaterial({
-        uniforms: { uColor: { value: new THREE.Color(l === 0 ? color : '#ffe2a1') }, uOpacity: { value: 0.92 } },
+        uniforms: { uColor: { value: new THREE.Color(layerColors[l]) }, uOpacity: { value: 0.92 } },
         vertexShader: SLASH_VERT, fragmentShader: SLASH_FRAG,
         transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
       });
       const mesh = new THREE.Mesh(this.slashGeo, mat);
       mesh.rotation.x = -Math.PI / 2;
-      mesh.scale.setScalar(l === 0 ? 1 : 0.7);
-      mesh.position.y = l === 0 ? 0 : 0.35;
+      mesh.scale.setScalar(l === 0 ? 1 : l === 1 ? 0.72 : 0.46);
+      mesh.position.y = l === 0 ? 0 : l === 1 ? 0.32 : 0.55;
       mesh.renderOrder = 9;
       group.add(mesh); mats.push(mat);
     }
@@ -504,8 +673,11 @@ export class Effects {
       const r = lerp(w.from, w.to, easeOutCubic(u));
       w.mesh.scale.set(r, r, 1);
       w.mat.opacity = w.baseOpacity * Math.pow(1 - u, 1.6);
+      w.halo.scale.set(r * 1.08, r * 1.08, 1);
+      w.haloMat.opacity = 0.24 * Math.pow(1 - u, 1.25);
       if (u >= 1) {
         this.scene.remove(w.mesh); w.mesh.geometry.dispose(); w.mat.dispose();
+        this.scene.remove(w.halo); w.halo.geometry.dispose(); w.haloMat.dispose();
         this.waves.splice(i, 1);
       }
     }
@@ -517,8 +689,23 @@ export class Effects {
       w.group.position.x += w.dirX * w.speed * dt;
       w.group.position.z += w.dirZ * w.speed * dt;
       const op = (1 - Math.pow(u, 2.5)) * 0.96;
-      for (let l = 0; l < w.mats.length; l++) w.mats[l].uniforms.uOpacity.value = op * (l === 0 ? 0.95 : 0.55);
+      const layerWeight = [0.98, 0.56, 0.3];
+      for (let l = 0; l < w.mats.length; l++) w.mats[l].uniforms.uOpacity.value = op * (layerWeight[l] ?? 0.3);
       w.group.scale.set(2.3 + u * 0.3, 2.8 + u * 0.2, 2.3 + u * 0.3);
+      // trailing motes along the flying crescent
+      const baseCol = this.rng.chance(0.55) ? [1.1, 2.1, 1.9] : [2.2, 1.65, 0.85];
+      for (let q = 0; q < 2; q++) {
+        const l = this.rng.range(0.2, 0.42);
+        this.hot.emit({
+          x: w.group.position.x - w.dirX * this.rng.range(0.2, 2.8) + this.rng.range(-1.1, 1.1),
+          y: w.group.position.y + this.rng.range(0.25, 2.35),
+          z: w.group.position.z - w.dirZ * this.rng.range(0.2, 2.8) + this.rng.range(-0.8, 0.8),
+          vx: -w.dirX * this.rng.range(0.6, 2.0) + this.rng.range(-0.5, 0.5), vy: this.rng.range(0.1, 0.9), vz: -w.dirZ * this.rng.range(0.6, 2.0) + this.rng.range(-0.5, 0.5),
+          life: l, maxLife: l, size: this.rng.range(0.05, 0.15), grow: 0.45,
+          r: baseCol[0] * (0.5 + 0.45 * u), g: baseCol[1] * (0.5 + 0.45 * u), b: baseCol[2] * (0.5 + 0.45 * u),
+          alpha: 0.85, gravity: 0.6, drag: 0.8,
+        });
+      }
       if (u >= 1) {
         this.scene.remove(w.group);
         for (const m of w.mats) m.dispose();
@@ -527,6 +714,7 @@ export class Effects {
     }
     this.hot.update(dt);
     this.soft.update(dt);
+    this.streak.update(dt);
   }
 
   updateAmbient(dt: number, time: number, world: World, playerPos: THREE.Vector3, allowAmbient: boolean) {
@@ -557,6 +745,15 @@ export class Effects {
         if (this.smokeClock > 0.16) {
           this.smokeClock = 0;
           this.smoke(new THREE.Vector3(cf.pos.x, cf.pos.y + 1.3, cf.pos.z), '#786f6c', 1);
+          for (let k = 0; k < 2; k++) {
+            const l = this.rng.range(0.7, 1.5);
+            this.hot.emit({
+              x: cf.pos.x + this.rng.range(-0.28, 0.28), y: cf.pos.y + this.rng.range(0.85, 1.3), z: cf.pos.z + this.rng.range(-0.28, 0.28),
+              vx: this.rng.range(-0.45, 0.55), vy: this.rng.range(0.9, 2.1), vz: this.rng.range(-0.35, 0.4),
+              life: l, maxLife: l, size: this.rng.range(0.035, 0.085), grow: 0.45, r: 2.4, g: 1.15, b: 0.38,
+              alpha: 0.9, gravity: -0.25, drag: 0.3,
+            });
+          }
         }
       }
     }

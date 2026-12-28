@@ -85,8 +85,8 @@ const isCoarse = (() => {
   } catch { return false; }
 })();
 
-interface Stats { time: number; totalDamage: number; maxHit: number; hornBreaks: number; damageTaken: number; }
-const freshStats = (): Stats => ({ time: 0, totalDamage: 0, maxHit: 0, hornBreaks: 0, damageTaken: 0 });
+interface Stats { time: number; totalDamage: number; maxHit: number; hornBreaks: number; damageTaken: number; hits: number; }
+const freshStats = (): Stats => ({ time: 0, totalDamage: 0, maxHit: 0, hornBreaks: 0, damageTaken: 0, hits: 0 });
 let stats: Stats = freshStats();
 
 interface WaveProjectile { x: number; z: number; y: number; dirX: number; dirZ: number; traveled: number; range: number; speed: number; power: number; hit: boolean; }
@@ -107,8 +107,8 @@ let boss!: Boss;
 let ui!: UI;
 
 const cam = {
-  yaw: 0.92, pitch: 0.2, dist: 10.6, fov: 55, pos: new THREE.Vector3(), look: new THREE.Vector3(),
-  shake: 0, lockManual: 0,
+  yaw: 0.92, pitch: 0.2, dist: 9.5, fov: 55, pos: new THREE.Vector3(), look: new THREE.Vector3(),
+  shake: 0, lockManual: 0, fovKick: 0, rollKick: 0,
 };
 const introFromPos = new THREE.Vector3();
 const introFromLook = new THREE.Vector3();
@@ -226,7 +226,7 @@ function updateTitleCamera(dt: number) {
 function idealGameplayPose(outPos: THREE.Vector3, outLook: THREE.Vector3, extraDist = 0) {
   cam.pitch = clamp(cam.pitch, -0.12, 0.92);
   cam.dist = clamp(cam.dist, 5.5, 14.5);
-  _camCenter.set(player.pos.x, player.pos.y + 1.8, player.pos.z);
+  _camCenter.set(player.pos.x, player.pos.y + 1.9, player.pos.z);
   const totalDist = cam.dist + extraDist;
   const hr = Math.cos(cam.pitch) * totalDist;
   outPos.set(_camCenter.x + Math.sin(cam.yaw) * hr, _camCenter.y + Math.sin(cam.pitch) * totalDist + 0.35, _camCenter.z + Math.cos(cam.yaw) * hr);
@@ -236,7 +236,7 @@ function idealGameplayPose(outPos: THREE.Vector3, outLook: THREE.Vector3, extraD
     if (outPos.y < gy + (1 - s) * 0.4) outPos.y = gy + (1 - s) * 0.4;
   }
   clipCameraObstacles(_camCenter, outPos);
-  outLook.set(player.pos.x, player.pos.y + 1.92, player.pos.z);
+  outLook.set(player.pos.x, player.pos.y + 2.04, player.pos.z);
 }
 
 /** Keeps the camera out of gate pillars, monoliths, thick trunks and the colossus itself. */
@@ -298,12 +298,14 @@ function updateCameraPlaying(dt: number, time: number, lookInputActive: boolean)
   }
   cam.pos.lerp(_camDesired, 1 - Math.exp(-12 * dt));
   cam.look.lerp(_camLook, 1 - Math.exp(-14 * dt));
-  _camCenterLook.set(player.pos.x, player.pos.y + 1.8, player.pos.z);
+  _camCenterLook.set(player.pos.x, player.pos.y + 1.9, player.pos.z);
   clipCameraObstacles(_camCenterLook, cam.pos);
 
   _camTmp.copy(cam.pos);
   _v2.copy(cam.look);
-  let targetFov = 55 + (player.state === 'sprint' ? 3.5 : 0) + ((player.state === 'attack' || player.state === 'heavy') ? -0.8 : 0);
+  cam.fovKick = damp(cam.fovKick, 0, 7.5, dt);
+  cam.rollKick = damp(cam.rollKick, 0, 10, dt);
+  let targetFov = 55 + (player.state === 'sprint' ? 3.5 : 0) + ((player.state === 'attack' || player.state === 'heavy') ? -0.8 : 0) + cam.fovKick;
   // dramatic, low-angle shot during the Emberhorn's awakening
   if (mode === 'playing' && boss.state === 'intro' && boss.introTime < 2.15) {
     const p = boss.introTime;
@@ -334,6 +336,7 @@ function updateCameraPlaying(dt: number, time: number, lookInputActive: boolean)
   }
   camera.position.copy(_camTmp);
   camera.lookAt(_v2);
+  if (Math.abs(cam.rollKick) > 0.0002) camera.rotateZ(cam.rollKick);
   camera.fov = damp(camera.fov, targetFov, 5, dt);
   cam.fov = camera.fov;
   camera.updateProjectionMatrix();
@@ -377,7 +380,7 @@ function computeArea(x: number, z: number): Landmark | null {
 }
 function resetHuntState(spawnAtGate: boolean) {
   waves = []; stats = freshStats(); hitstop = 0; defeatTimer = 0; lockOn = false; allowInputNow = false; playClock = 0; lowFpsTimer = 0;
-  cam.shake = 0; cam.lockManual = 0; cam.pitch = 0.2; cam.dist = 10.6;
+  cam.shake = 0; cam.lockManual = 0; cam.pitch = 0.2; cam.dist = 9.5; cam.fovKick = 0; cam.rollKick = 0;
   let spawn: THREE.Vector3, facing: number;
   if (spawnAtGate && world.gate) {
     const g = world.gate;
@@ -610,21 +613,40 @@ function bossPartPoint(zone: BossHitResult['zone']) {
 
 function onBossHitFeedback(r: BossHitResult) {
   stats.totalDamage += r.damage; stats.maxHit = Math.max(stats.maxHit, r.damage);
+  stats.hits += 1;
   const pos = bossPartPoint(r.zone);
   const tag = r.zone === 'head' ? (r.crit ? '弱点 · 会心' : '弱点') : r.crit ? '会心' : r.zone === 'tail' ? '尾部' : '';
   const kind = r.crit ? 'crit' : r.zone === 'head' ? 'weak' : 'normal';
   ui.spawnNumber(pos, r.damage, kind, tag);
   audio.hit(r.heavy, r.zone === 'head', r.crit);
-  hitstop = Math.max(hitstop, r.killed ? 0.34 : r.heavy ? (r.crit ? 0.1 : 0.08) : r.crit ? 0.06 : 0.04);
+  hitstop = Math.max(hitstop, r.killed ? 0.34 : r.heavy ? (r.crit ? 0.105 : 0.085) : r.crit ? 0.065 : 0.045);
   cam.shake = Math.max(cam.shake, r.heavy ? 0.44 : r.crit ? 0.33 : 0.2);
+  cam.fovKick = Math.min(cam.fovKick, r.killed ? -8 : r.heavy ? -5.4 : r.crit ? -3.0 : -1.4);
+  cam.rollKick = (Math.random() < 0.5 ? -1 : 1) * (r.heavy ? 0.03 : r.crit ? 0.019 : 0.011);
+  const fxDir = new THREE.Vector3(Math.sin(player.facingYaw), 0.28, Math.cos(player.facingYaw)).normalize();
+  effects.impactFlash(pos, r.zone === 'head' ? '#ffe0a4' : '#ffc17a', r.heavy ? 1.45 : r.crit ? 1.1 : 0.8);
+  effects.streaks(pos, fxDir, r.heavy ? 24 : r.crit ? 14 : 8, {
+    colors: ['#ffd48e', '#fff1d0', '#ff8c3a', '#9ffff0'], speed: r.heavy ? [6, 16] : [4, 10],
+    life: r.heavy ? [0.22, 0.55] : [0.16, 0.38], spread: r.heavy ? 0.72 : 0.85,
+    stretch: r.heavy ? 0.038 : 0.028, gravity: 8, drag: 0.7, spreadRadius: 0.3,
+  });
   effects.burst(pos, {
-    count: r.heavy ? 26 : r.crit ? 16 : 10,
+    count: r.heavy ? 20 : r.crit ? 13 : 8,
     colors: ['#ffb55c', '#ff7b2f', '#fff0c9', '#ffd891'],
     speed: r.heavy ? [4, 11] : [2.5, 7.5], up: 3.2, size: [0.1, r.heavy ? 0.38 : 0.27], life: [0.25, 0.65], gravity: 6, spread: 0.55,
   });
+  if (r.heavy || r.crit) {
+    effects.spawnShockwave(new THREE.Vector3(boss.pos.x, boss.pos.y + 0.06, boss.pos.z), r.heavy ? 3.6 : 2.5,
+      r.crit ? '#ffe0a1' : '#8ffff0', r.heavy ? 0.3 : 0.24, 0.68, r.heavy ? 0.17 : 0.12);
+  }
   if (r.heavy) {
-    effects.spawnShockwave(new THREE.Vector3(boss.pos.x, boss.pos.y + 0.06, boss.pos.z), 3.4, r.crit ? '#ffe0a1' : '#8ffff0', 0.28, 0.7);
-    effects.dust(new THREE.Vector3(boss.pos.x, boss.pos.y, boss.pos.z), 5, 2.4, '#b69f85');
+    effects.dustRing(new THREE.Vector3(boss.pos.x, boss.pos.y, boss.pos.z), 2.6, 20, '#bca282');
+    effects.dust(new THREE.Vector3(boss.pos.x, boss.pos.y, boss.pos.z), 4, 2.2, '#b69f85');
+  }
+  if (r.killed) {
+    effects.impactFlash(pos, '#fff0c6', 2.3);
+    effects.spawnShockwave(new THREE.Vector3(boss.pos.x, boss.pos.y + 0.08, boss.pos.z), 7.2, '#ffe2a1', 0.65, 1.1, 0.2);
+    effects.streaks(pos, new THREE.Vector3(0, 1, 0), 30, { colors: ['#ffe2a4', '#fff5da', '#ffb358'], speed: [5, 15], life: [0.4, 0.9], spread: 0.9, stretch: 0.045, gravity: 6 });
   }
   player.addStamina(r.heavy ? 6 : 3);
 }
@@ -641,6 +663,17 @@ function handlePlayerAttack(info: PlayerAttackInfo) {
   const charged = heavy && info.charged;
   const range = heavy ? (charged ? 4.9 : 4.4) : [3.6, 3.6, 4.0][info.step] ?? 3.6;
   const slashRange = heavy ? (charged ? 5.3 : 4.6) : range + 0.45;
+  const ground = new THREE.Vector3(player.pos.x, player.pos.y + 0.05, player.pos.z);
+  if (heavy) {
+    effects.spawnShockwave(ground, charged ? 4.4 : 3.1, charged ? '#ffe1a5' : '#8ffff0', 0.42, 0.5, 0.16);
+    effects.streaks(new THREE.Vector3(player.pos.x, player.pos.y + 1.2, player.pos.z), new THREE.Vector3(dirX, 0.22, dirZ), charged ? 18 : 8, {
+      colors: charged ? ['#ffe2a4', '#fff4d1', '#ffc16c'] : ['#9ffff0', '#dcfffa', '#ffe2a0'],
+      speed: charged ? [4, 11] : [3, 7], life: [0.2, 0.45], spread: 0.42, stretch: 0.034, gravity: 4.5, drag: 0.7,
+    });
+    effects.dustRing(ground, charged ? 1.9 : 1.3, charged ? 16 : 9, '#c9b593');
+    cam.fovKick = Math.min(cam.fovKick, charged ? -7 : -3);
+    cam.rollKick += (Math.random() < 0.5 ? -1 : 1) * (charged ? 0.024 : 0.012);
+  }
   effects.spawnSlash(new THREE.Vector3(player.pos.x, player.pos.y + 1.22, player.pos.z), facing, {
     range: slashRange, heavy, dir: info.step === 1 ? -1 : 1,
     color: charged ? '#ffe0a6' : heavy ? '#8ffff0' : '#c9fff5', tilt: info.step === 2 ? -0.43 : -0.14,
@@ -722,6 +755,19 @@ function handleLookAndZoom(dt: number) {
   if (input.wheel) cam.dist = clamp(cam.dist + input.wheel * 0.8, 5.5, 14.5);
 }
 
+/** Dungeons-style melee magnetism: with the beast in front, swings snap toward it even when not locked on. */
+function bossAimAssist(): number | null {
+  if (!boss.canBeHit()) return null;
+  const dx = boss.pos.x - player.pos.x, dz = boss.pos.z - player.pos.z;
+  const dist = Math.hypot(dx, dz);
+  if (dist > 9.2) return null;
+  const to = Math.atan2(dx, dz);
+  const camAim = cam.yaw + Math.PI;
+  const diffCam = Math.abs(Math.atan2(Math.sin(to - camAim), Math.cos(to - camAim)));
+  const diffFace = Math.abs(Math.atan2(Math.sin(to - player.facingYaw), Math.cos(to - player.facingYaw)));
+  return Math.min(diffCam, diffFace) < 1.25 ? to : null;
+}
+
 function buildPlayerEnv(allow: boolean): PlayerEnv {
   let ix = 0, iz = 0;
   if (allow) {
@@ -744,7 +790,8 @@ function buildPlayerEnv(allow: boolean): PlayerEnv {
   const aimYaw = locked ? Math.atan2(boss.pos.x - player.pos.x, boss.pos.z - player.pos.z) : cam.yaw + Math.PI;
   return {
     moveX, moveZ, runHeld: allow && (input.down('ShiftLeft') || input.down('ShiftRight')),
-    lightPressed, heavyHeld, dodgePressed, potionPressed, aimYaw, lockOn: locked, allowInput: allow,
+    lightPressed, heavyHeld, dodgePressed, potionPressed, aimYaw, lockOn: locked,
+    assistYaw: locked ? null : bossAimAssist(), allowInput: allow,
   };
 }
 
@@ -832,7 +879,7 @@ const playerCallbacks: PlayerCallbacks = {
     if (water) {
       effects.burst(new THREE.Vector3(player.pos.x, player.pos.y + 0.15, player.pos.z), { count: 4, colors: ['#8ad8d8', '#c3f4ea'], speed: [0.7, 2.2], up: 1.6, size: [0.05, 0.14], life: [0.25, 0.5], gravity: 7, spread: 0.4 });
     } else if (sprint) {
-      effects.dust(new THREE.Vector3(player.pos.x, player.pos.y, player.pos.z), 1, 0.7, '#c1ad8b');
+      effects.dust(new THREE.Vector3(player.pos.x, player.pos.y, player.pos.z), 2, 0.75, '#c1ad8b');
     }
   },
   onDamaged: (amount, fatal) => {
@@ -851,6 +898,10 @@ const playerCallbacks: PlayerCallbacks = {
   onHeal: (amount) => {
     ui.floatText(new THREE.Vector3(player.pos.x, player.pos.y + 2.5, player.pos.z), `+${Math.round(amount)}`, 'heal', { drift: 8 });
     audio.heal();
+    effects.spawnShockwave(new THREE.Vector3(player.pos.x, player.pos.y + 0.05, player.pos.z), 1.8, '#a8edc3', 0.55, 0.35, 0.13);
+    effects.streaks(new THREE.Vector3(player.pos.x, player.pos.y + 1.1, player.pos.z), new THREE.Vector3(0, 1, 0), 10, {
+      colors: ['#a9ffd0', '#ffe3a0', '#ffffff'], speed: [1.8, 4.2], life: [0.42, 0.8], spread: 0.5, stretch: 0.025, gravity: -2.5, drag: 0.8,
+    });
     effects.burst(new THREE.Vector3(player.pos.x, player.pos.y + 1.3, player.pos.z), { count: 22, colors: ['#b8ffd2', '#ffd785', '#88efd6'], speed: [0.8, 2.8], up: 3.4, size: [0.07, 0.2], life: [0.45, 0.95], gravity: -0.8, spread: 0.55 });
   },
   onNotice: (text) => { ui.toast(text, '', 'ember', 1700); },
@@ -1244,7 +1295,7 @@ function exposeDebug() {
       const x = g.x - g.dirX * 6.0, z = g.z - g.dirZ * 6.0;
       player.pos.set(x, world.getHeight(x, z), z);
       player.facingYaw = Math.atan2(g.dirX, g.dirZ);
-      cam.yaw = Math.atan2(-g.dirX, -g.dirZ); cam.pitch = 0.2; cam.dist = 10.6;
+      cam.yaw = Math.atan2(-g.dirX, -g.dirZ); cam.pitch = 0.2; cam.dist = 9.5;
       snapGameplayCamera();
       return true;
     },
@@ -1273,6 +1324,14 @@ function exposeDebug() {
     hidePickups(hide = true) { for (const p of world.pickups) p.group.visible = !hide; },
     _dbg() { return { scene, camera, renderer, composer, bloomPass, boss, player, effects, world }; },
     audioState() { return { ready: audio.ready, scene: audio.getScene(), muted: settings.muted, music: settings.music, sfx: settings.sfx }; },
+    inspect(yaw = cam.yaw, dist = 4.4, pitch = 0.1, facingOffset = 0) {
+      if (mode !== 'playing') return false;
+      lockOn = false; cam.yaw = yaw; cam.pitch = pitch; cam.dist = dist; cam.lockManual = 0;
+      player.facingYaw = yaw + Math.PI + facingOffset;
+      player.root.rotation.y = player.facingYaw;
+      snapGameplayCamera();
+      return true;
+    },
     setBloom(on: boolean) { bloomPass.enabled = on; },
     setQuality(q: 'auto' | 'high' | 'performance') { settings.quality = q; autoDowngraded = false; applyQuality(); persistSettings(); ui.syncSettings(settings); },
     setHud(show: boolean) { ui.setHudVisible(show); },
@@ -1296,7 +1355,7 @@ function exposeDebug() {
       const g = world.gate!;
       const x = g.x - g.dirX * 9, z = g.z - g.dirZ * 9;
       player.pos.set(x, world.getHeight(x, z), z); player.facingYaw = Math.atan2(g.dirX, g.dirZ);
-      cam.yaw = Math.atan2(-g.dirX, -g.dirZ); cam.pitch = 0.2; cam.dist = 10.6;
+      cam.yaw = Math.atan2(-g.dirX, -g.dirZ); cam.pitch = 0.2; cam.dist = 9.5;
       snapGameplayCamera(); return true;
     },
     startAtBossForTest() {
