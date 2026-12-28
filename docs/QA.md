@@ -60,3 +60,16 @@
 - `docs/screenshots/bridge.jpg` — 镜溪古桥与峡谷
 - `docs/screenshots/guide.jpg` / `victory.jpg` / `loading.jpg` — 界面
 - `docs/screenshots/mobile-title.jpg` / `mobile-game.jpg` — 390×844 触控布局
+
+## 线上验收（GitHub Pages）
+
+- 线上地址：https://rexyoung000.github.io/voxel-hunt/ （HTTPS，HTTP 200）
+- 发布方式：`main` 保存源码；`gh-pages` 保存 `dist/` 与 `.nojekyll`；GitHub Pages 选用 legacy build，来源分支 `gh-pages` 根目录。
+- 发布后在同一自动化 Chromium 中以 1440×900 重新访问公网地址：
+  - 资源均来自 `https://rexyoung000.github.io/voxel-hunt/`；JS 194 KB、CSS 13 KB（网络传输）、Cinzel 26 KB、Oxanium 12 KB，无失败请求；
+  - `document.fonts.check` 对 Cinzel 与 Oxanium 均为 true；
+  - 标题 → 点击「开始狩猎」→ 3 秒电影镜头 → 游戏内（120 FPS、`quality=high`、AudioContext `ready=true`）全部通过；
+  - 暂停 → 继续后 HUD 正常恢复；
+  - 公网版本中锁定 Boss，轻击 ×2 + 满蓄重斩造成 140 伤害（最大单次 87），无页面错误；
+  - 页面错误 0，`resourcesFailed=[]`。
+- 线上验收截图保存在本次自动化任务的临时 `shots/` 目录（不进仓库）；仓库内的 `docs/screenshots/` 为同一构建的本地验收截图，构图一致。
